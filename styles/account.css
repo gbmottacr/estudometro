@@ -90,5 +90,43 @@ body[hidden] {
 @media(max-width:600px){nav button{display:flex;flex:1;min-width:0;flex-direction:column;align-items:center;justify-content:center;gap:2px;white-space:nowrap}nav button span[data-short-label],#profileNav span[data-short-label]{font-size:0}nav button span[data-short-label]::after{content:attr(data-short-label);font-size:10px}nav button i{line-height:1;margin:0}body:not(.accountPage) main{padding-bottom:calc(84px + env(safe-area-inset-bottom))}main>header{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:8px}main>header>div,#topProfile,#topProfile span{min-width:0;max-width:100%}#topProfile strong,#topProfile small,#heading{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#topPhoto{flex:none}.clockcard{padding:14px}.clockcard .shortcut{display:none}}
 
 .blockSetup,.presets,#blockResult:not([hidden]),#blockOptions:not([hidden]){display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap}.blockSetup{position:relative;margin:4px 0}.blockSetup input{width:5em}.blockSetup select{width:auto}.blockSetup label{display:flex;align-items:center;gap:5px}.presets button{padding:4px 8px}
-.liveBadge{display:inline-flex;align-items:center;flex-wrap:wrap;gap:5px;color:#5da878;font-size:.85rem}.liveBadge::before{content:'';width:8px;height:8px;background:#55ac72;border-radius:50%;animation:livePulse 2s ease-in-out infinite alternate}.liveBadge time{font-variant-numeric:tabular-nums}.liveBadge span{padding-left:4px}@keyframes livePulse{to{opacity:.45;transform:scale(.84)}}[data-motion=reduced] .liveBadge::before{animation:none}
-#compareDialog{width:min(620px,94vw);max-height:86dvh;overflow:auto;border:1px solid var(--line);border-radius:18px;padding:clamp(14px,3vw,26px)}#compareDialog::backdrop{background:#12150fd9;backdrop-filter:blur(4px)}.compareTop,.periodTabs{display:flex;align-items:center;gap:8px}.compareTop{justify-content:space-between}.comparePeople,.metricSides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.comparePeople>div,.metricSides>div{display:grid;gap:4px;overflow-wrap:anywhere}.comparePeople{margin:16px 0}.periodTabs button[aria-pressed=true],.leading{color:var(--sand);font-weight:700}.periodTabs button[aria-pressed=true]{border-color:var(--sand)}.compareMetrics article{padding:12px;margin:8px 0}.metricSides progress{width:100%;accent-color:var(--sand)}.subjectLine{border-left:4px solid var(--muted);padding-left:8px}
+.liveBadge{display:inline-flex;align-items:center;flex-wrap:wrap;gap:5px;color:var(--success);font-size:.85rem}.liveBadge::before{content:'';width:8px;height:8px;background:var(--success);border-radius:50%;animation:livePulse 2s ease-in-out infinite alternate}.liveBadge time{font-variant-numeric:tabular-nums}.liveBadge span{padding-left:4px}@keyframes livePulse{to{opacity:.45;transform:scale(.84)}}[data-motion=reduced] .liveBadge::before{animation:none}
+#compareDialog{width:min(620px,94vw);max-height:86dvh;overflow:auto;border:1px solid var(--line);border-radius:18px;padding:clamp(14px,3vw,26px)}#compareDialog::backdrop{background:var(--backdrop);backdrop-filter:blur(4px)}.compareTop,.periodTabs{display:flex;align-items:center;gap:8px}.compareTop{justify-content:space-between}.comparePeople,.metricSides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.comparePeople>div,.metricSides>div{display:grid;gap:4px;overflow-wrap:anywhere}.comparePeople{margin:16px 0}.periodTabs button[aria-pressed=true],.leading{color:var(--sand);font-weight:700}.periodTabs button[aria-pressed=true]{border-color:var(--sand)}.compareMetrics article{padding:12px;margin:8px 0}.metricSides progress{width:100%;accent-color:var(--sand)}.subjectLine{border-left:4px solid var(--muted);padding-left:8px}
+
+@media (max-width: 600px) {
+  html, body { overflow-x: hidden; }
+  aside { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  aside nav { flex-wrap: nowrap; gap: 0; }
+  aside nav button {
+    flex: 1; min-width: 0; padding: 6px 2px; font-size: 10px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    align-items: center; justify-content: center;
+  }
+  nav button span[data-short-label] { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  body:not(.accountPage) main { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+  main > header { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
+  #topProfile { min-width: 0; max-width: 100%; }
+  #topProfile span { flex: 1; min-width: 0; }
+  #topProfile strong, #topHandle { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #topPhoto { flex-shrink: 0; }
+  .accountPage main { padding: 16px; }
+  .loginBrand { justify-items: center; text-align: center; }
+  .accountPage input { font-size: 16px; }
+  .accountPage button { width: 100%; min-height: 44px; margin-inline: 0; }
+  .clockcard:not(.full) #digits { font-size: clamp(2.4rem, 11vw, 3.5rem); font-variant-numeric: tabular-nums; }
+  .clockcard .shortcut { display: none; }
+  .blockSetup, .presets, #blockOptions:not([hidden]), .controls { gap: 8px; }
+  .blockSetup :is(select,input,button), .controls button { min-height: 44px; }
+  #friendSearch, .friendRow, .friendActions, .friendIdentity { flex-wrap: wrap; gap: 10px; min-width: 0; }
+  #friendName { flex: 1 1 10rem; min-width: 0; max-width: 100%; }
+  #friends button { min-height: 40px; }
+  #compareDialog { box-sizing: border-box; width: calc(100vw - 20px); max-width: calc(100vw - 20px); max-height: 85dvh; overflow-y: auto; padding: 16px; }
+  .metricSides > div, .comparePeople > div { min-width: 0; overflow-wrap: anywhere; }
+  .statsGrid, #stats article, #subjects article { min-width: 0; max-width: 100%; }
+  .heatScroll, #stats article { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  #stats canvas { max-width: 100%; }
+}
+@media (max-width: 380px) {
+  #compareDialog .metricSides { gap: 6px; }
+  .friendIdentity > div { min-width: 0; overflow-wrap: anywhere; }
+}

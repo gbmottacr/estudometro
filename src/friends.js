@@ -371,13 +371,15 @@ export function friendsPage(api, owner, currentLive) {
       if (!details.open || chart) return;
       await import('../vendor/chart.umd.js');
       if (!canvas.isConnected || token !== generation || chart) return;
+      globalThis.Chart.defaults.color=window.studyTheme.color("text-muted");
+      globalThis.Chart.defaults.borderColor=window.studyTheme.color("border");
       chart = new globalThis.Chart(canvas, {
         type: 'line',
         data: {
           labels: days.map((d) => d.slice(5)),
           datasets: [
-            [pair.me, 'Você', '#eac89b'],
-            [pair.friend, p.username, '#74aaff'],
+            [pair.me, 'Você', window.studyTheme.color('accent')],
+            [pair.friend, p.username, window.studyTheme.color('chart-alt')],
           ].map(([person, label, borderColor]) => ({
             label,
             borderColor,

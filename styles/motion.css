@@ -10,7 +10,7 @@ nav { position:relative; isolation:isolate; }
 nav::before {
   content:""; position:absolute; inset:0 auto auto 0; z-index:-1;
   width:var(--indicator-width,100%); height:var(--indicator-height,48px);
-  border-radius:10px; background:#37372d;
+  border-radius:10px; background:var(--accent-soft);
   transform:translate(var(--indicator-x,0),var(--indicator-y,0));
 }
 nav button[aria-current] { background:transparent; }

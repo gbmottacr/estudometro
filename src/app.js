@@ -27,6 +27,14 @@ import {mode,databaseName,guest,client} from './account-state.js';
 const db = await openStorage(databaseName(mode()));
 if(mode()!==guest){$('accountLink').textContent='Meu perfil';$('exitLink').href='./account.html?logout';$('exitLink').hidden=false}
 
+let storedTheme;
+try{storedTheme=localStorage.getItem('estudometro_theme')}catch{}
+studyTheme.apply(storedTheme ?? await db.getSetting('theme'));
+for(const radio of document.querySelectorAll('[name="visualTheme"]'))radio.onchange=async()=>{
+  const theme=studyTheme.apply(radio.value);
+  try{localStorage.setItem('estudometro_theme',theme)}catch{}
+  await db.saveSetting('theme',theme);
+};
 const syncMotion=await configureMotion(db);
 $('versionInfo').textContent = 'Versão ' + CACHE_VERSION;
 setupUpdates({workers:navigator.serviceWorker,banner:$('appUpdate'),button:$('applyUpdate'),page:document,

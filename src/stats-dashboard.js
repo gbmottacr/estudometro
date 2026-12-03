@@ -5,7 +5,7 @@ const $=id=>document.getElementById(id);
 const number=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2});
 const date=day=>new Date(day).toLocaleDateString('pt-BR',{day:'2-digit',month:'short',year:'2-digit'});
 const hours=ms=>ms>0 && ms<0.01*HOUR ? number.format(ms/1000)+' s' : number.format(ms/HOUR)+' h';
-const palette=['#eac89b','#87acdb','#9cbf9d','#ca94ad','#b4a6d4','#e2ae8c'];
+const themeColor=token=>window.studyTheme.color(token);
 const cards=[
   ['dist','Distribuição por matéria'],['trend','Evolução do tempo'],
   ['rolling','Média móvel de 7 dias']
@@ -44,7 +44,7 @@ export async function statsDashboard(db,onError) {
   motion.observe(document.documentElement,{attributes:true,attributeFilter:['data-motion']});
   function stop(){generation++;observer.disconnect();for(const c of charts.values()){try{if(c.canvas)c.destroy();}catch(error){onError(error);}}charts.clear();}
   function subjectName(id){return id===null?'Outras':names.get(id)?.name ?? 'Matéria excluída';}
-  function color(id){return names.get(id)?.color ?? (id===null?'#979d90':palette[1]);}
+  function color(id){return names.get(id)?.color ?? (id===null?themeColor('text-muted'):themeColor('chart-alt'));}
   function metric(label,value,detail=''){
     const item=document.createElement('div');item.className='statMetric';
     for(const [tag,text] of [['small',label],['strong',value],['span',detail]])if(text){
@@ -81,19 +81,19 @@ export async function statsDashboard(db,onError) {
     if(id==='dist'){
       const rows=distribution(data.subjects,Number($('threshold').value));
       type=$('distType').value;labels=rows.map(r=>subjectName(r.id));
-      datasets=[{label:'Horas',data:rows.map(r=>r.value/HOUR),backgroundColor:rows.map(r=>color(r.id)),borderWidth:1,borderColor:'#202320'}];
+      datasets=[{label:'Horas',data:rows.map(r=>r.value/HOUR),backgroundColor:rows.map(r=>color(r.id)),borderWidth:1,borderColor:themeColor('surface')}];
       if(type==='bar')options.indexAxis='y';
       if(type==='doughnut') {
         options.cutout='72%';
         plugins.push({id:'totalLocal',afterDraw(chart){
           const arc=chart.getDatasetMeta(0).data[0];if(!arc)return;
-          const ctx=chart.ctx;ctx.save();ctx.fillStyle='#f5f2ea';ctx.textAlign='center';ctx.textBaseline='middle';
+          const ctx=chart.ctx;ctx.save();ctx.fillStyle=themeColor('text');ctx.textAlign='center';ctx.textBaseline='middle';
           ctx.font='600 16px Raleway, sans-serif';ctx.fillText(hours(data.total),arc.x,arc.y,arc.innerRadius*1.75);ctx.restore();
         }});
       }
     }else if(id==='rolling'){
-      labels=data.series.map(s=>date(s.day));datasets=[{...line('Média de 7 dias',data.series.map(s=>s.rolling/HOUR),palette[0]),type:'line',order:0},
-        {label:'Horas por dia',data:data.series.map(s=>s.total/HOUR),backgroundColor:'#718b75',order:1}];
+      labels=data.series.map(s=>date(s.day));datasets=[{...line('Média de 7 dias',data.series.map(s=>s.rolling/HOUR),themeColor('accent')),type:'line',order:0},
+        {label:'Horas por dia',data:data.series.map(s=>s.total/HOUR),backgroundColor:themeColor('accent'),order:1}];
     }else{
       const kind=$('trendType').value;
       type=kind==='bar'?'bar':'line';
@@ -101,10 +101,10 @@ export async function statsDashboard(db,onError) {
       if(kind==='area')rows=cumulative(rows);
       labels=rows.map(s=>date(s.day));
       for(const key of data.subjects.keys())datasets.push({...line(subjectName(key),rows.map(r=>(r.subjects.get(key) ?? 0)/HOUR),color(key)),fill:kind==='area'?'stack':false,stack:'estudo',order:1});
-      if(kind==='area')datasets.push({...line('Meta acumulada',rows.map(s=>s.goal/HOUR),palette[0]),borderDash:[4,4],stack:'meta',order:0});
+      if(kind==='area')datasets.push({...line('Meta acumulada',rows.map(s=>s.goal/HOUR),themeColor('accent')),borderDash:[4,4],stack:'meta',order:0});
       options.scales={x:{stacked:kind==='bar'},y:{stacked:kind!=='line',beginAtZero:true}};
     }
-    Chart.defaults.color='#bbc0b5';Chart.defaults.borderColor='#42463f';Chart.defaults.font.family='Raleway, sans-serif';
+    Chart.defaults.color=themeColor('text-muted');Chart.defaults.borderColor=themeColor('border');Chart.defaults.font.family='Raleway, sans-serif';
     const legend=(id==='dist' && type!=='bar')||id==='trend'||id==='rolling';
     charts.set(id,new Chart(canvas,{type,data:{labels,datasets},plugins,options:{
       responsive:true,maintainAspectRatio:false,locale:'pt-BR',animation:false,
