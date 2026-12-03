@@ -1,17 +1,23 @@
 import {avatarDefaults,avatarProgress,validAvatarLimits} from './stats.js';
 
-const art=['frog-0-base','frog-1-focused','frog-2-legend','frog-3-legend-blue'];
+import {mascots,mascotSelector} from './mascots.js';
 const labels=['Base','Focado','Lendário','Lendário azul'];
 export function setupAvatar(db,modal){
   const host=document.getElementById('sessionAvatar');
   let limits=avatarDefaults,stage=-1,intensity='',result=null,timeout;
-  const images=art.map((file,i)=>{
+  let mascot,images=[];
+  const selector=mascotSelector(value=>{
+    if(value===mascot)return;
+    mascot=value;host.dataset.mascot=value;
+    host.querySelector('.frogArt').replaceChildren();
+    images=mascots[value].files.map((file,i)=>{
     const image=document.createElement('img');
     image.alt='';image.draggable=false;
-    const src=new URL('../assets/avatar/'+file+'.svg',import.meta.url);
+    const src=new URL('../assets/avatar/'+file,import.meta.url);
     // Alguns servidores locais entregam SVG como application/octet-stream.
     image.onerror=async()=>{
       image.onerror=null;
+      if(value==='gon'){if(mascot===value && image.isConnected)selector.fallback();return}
       try{
         const response=await fetch(src);
         if(!response.ok)return;
@@ -19,8 +25,10 @@ export function setupAvatar(db,modal){
         image.onload=()=>URL.revokeObjectURL(url);image.src=url;
       }catch{}
     };
-    image.src=src.href;host.querySelector('.frogArt').append(image);return image;
+    image.classList.toggle('visible',i===stage);image.src=src.href;host.querySelector('.frogArt').append(image);return image;
   });
+  });
+  selector.profile(null,null);
   function paint(minutes,still){
     const next=avatarProgress(minutes,limits);
     if(next.stage!==stage){
@@ -51,6 +59,7 @@ export function setupAvatar(db,modal){
     limits.forEach((v,i)=>document.getElementById('form').elements.namedItem('limit'+i).value=v);
   };
   return {
+    profile:selector.profile,
     configure(values){limits=validAvatarLimits(values)?values:avatarDefaults;
       document.getElementById('avatarLimitsText').textContent=limits.map((v,i)=>labels[i+1]+' · '+v.toLocaleString('pt-BR')+' min').join('　');},
     update(active,ms,paused){

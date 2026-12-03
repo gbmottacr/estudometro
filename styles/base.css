@@ -114,3 +114,8 @@ aside { background-color:var(--surface); }
 
 
 .frogFlash{position:absolute;inset:0;opacity:0;z-index:-1;background:radial-gradient(closest-side,var(--heat),transparent)}
+
+.frog[data-mascot="gon"] {background:none;box-shadow:none;filter:none}
+.frog[data-mascot="gon"] :is(.frogAura,.frogEmbers,.frogFlash),.frog[data-mascot="gon"]::before,.frog[data-mascot="gon"]::after {display:none}
+.frog[data-mascot="gon"] .frogArt img {object-fit:contain;filter:none;box-shadow:none}
+.mascotLocked img {opacity:.55;filter:grayscale(1)}

@@ -19,10 +19,16 @@ export function readOwnProfile(id,storage=localStorage){
   try{const row=JSON.parse(storage.getItem('perfil:'+id));return row?.id===id?row:null}catch{return null}
 }
 export function saveOwnProfile(id,row,storage=localStorage){
-  if(id && id!==guest && row?.id===id)storage.setItem('perfil:'+id,JSON.stringify({...row,is_admin:row.is_admin===true}));
+  if(id && id!==guest && row?.id===id){
+    storage.removeItem('estudometro_is_admin:'+id);
+    storage.setItem('estudometro_can_use_gon:'+id,String(row.can_use_gon===true));
+    storage.setItem('perfil:'+id,JSON.stringify({...row,is_admin:row.is_admin===true}));
+  }
 }
 export function forgetOwnProfile(id,storage=localStorage){
   if(!id)return;
+  storage.removeItem('estudometro_can_use_gon:'+id);
+  storage.removeItem('estudometro_is_admin:'+id);
   storage.removeItem('perfil:'+id);storage.removeItem('miniatura:'+id);
 }
 export const validName = (value) =>

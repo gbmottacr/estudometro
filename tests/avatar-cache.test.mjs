@@ -18,12 +18,13 @@ test('Atualização instalada mostra o aviso, aguarda o botão e recarrega ao tr
 });
 test('Avatar e ícones distribuídos estão disponíveis no cache',()=>{
  const sw=readFileSync(new URL('sw.js',root),'utf8'),assets=JSON.parse(sw.match(/const assets = (\[[\s\S]*?\]);/)[1]);
- const avatar=readFileSync(new URL('src/avatar.js',root),'utf8');
+ const avatar=readFileSync(new URL('src/mascots.js',root),'utf8');
  for(const file of ['frog-0-base','frog-1-focused','frog-2-legend','frog-3-legend-blue']){
    const path='assets/avatar/'+file+'.svg';
    assert.ok(avatar.includes(file));assert.ok(assets.includes(path));
    assert.match(readFileSync(new URL(path,root),'utf8'),/viewBox="0 0 1024 1024"/);
  }
+ for(let i=1;i<=4;i++){const file='gon-'+i+'.png';assert.ok(avatar.includes(file));assert.ok(assets.includes('assets/avatar/'+file));assert.equal(readFileSync(new URL('assets/avatar/'+file,root)).toString('ascii',1,4),'PNG');}
  assert.ok(assets.includes('assets/icon-source.svg'));
  for(const file of ['favicon','brand-white','apple-touch-icon','app-192','app-512','app-192-maskable','app-512-maskable'])assert.ok(assets.includes('icons/'+file+'.png'));
 });

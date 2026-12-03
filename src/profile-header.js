@@ -8,7 +8,7 @@ import {
 } from './account-state.js';
 import { diagnose, renderDiagnostics } from './diagnostics.js';
 
-export function setupProfileHeader(owner, api) {
+export function setupProfileHeader(owner, api, onProfile) {
   const header = document.getElementById('topProfile'),
     name = document.getElementById('topName'),
     handle = document.getElementById('topHandle'),
@@ -18,6 +18,7 @@ export function setupProfileHeader(owner, api) {
     mode() === owner && owner !== guest && cachedUser() === owner;
   function render() {
     const row = current() ? readOwnProfile(owner) : null;
+    onProfile(current()?owner:null,row);
     renderDiagnostics(document, current() ? owner : null, row);
     name.textContent = current()
       ? 'Olá, ' + (row?.display_name || row?.username || 'estudante')
@@ -40,9 +41,13 @@ export function setupProfileHeader(owner, api) {
   window.addEventListener('pageshow', render);
   return async function syncProfile() {
     if (!current()) return;
-    const row = checked(
+    let row;
+    try{row = checked(
       await api.from('profiles').select('*').eq('id', owner).single(),
-    );
+    );}catch(error){
+      if(current()){const previous=readOwnProfile(owner);if(previous)saveOwnProfile(owner,{...previous,can_use_gon:false});render()}
+      throw error;
+    }
     if (!current()) return;
     saveOwnProfile(owner, row);
     if (!row.avatar_path) localStorage.removeItem('miniatura:' + owner);

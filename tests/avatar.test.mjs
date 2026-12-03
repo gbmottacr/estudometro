@@ -18,4 +18,25 @@ test('Sessão atravessa a meia-noite, pausa e reabre com o mesmo estágio',()=>{
   const restored=JSON.parse(JSON.stringify(s));restored.pauses[0].end=midnight+200*min;
   assert.equal(current(restored,midnight+280*min).stage,2);
   assert.equal(current(null,midnight+281*min).stage,0);
+});import {resolveMascot} from '../src/mascots.js';
+test('Gon exige permissão individual booleana e seleção explícita',()=>{
+  assert.equal(resolveMascot(true,'gon'),'gon');
+  for(const admin of [false,null,undefined,'true',1])assert.equal(resolveMascot(admin,'gon'),'frog');
+  for(const value of ['frog','outro',null])assert.equal(resolveMascot(true,value),'frog');
+});
+
+import {readFileSync} from 'node:fs';
+import {mascotSelector} from '../src/mascots.js';
+test('Perfil determina acesso sem depender de is_admin e palco identifica o mascote',()=>{
+ const source=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+ assert.match(source,/id="sessionAvatar" data-mascot="frog"/);
+ const make=()=>({style:{},append(){},classList:{toggle(){}},setAttribute(){},after(){},querySelector:()=>make(),querySelectorAll:()=>[],closest:()=>make()});
+ const doc=Object.getOwnPropertyDescriptor(globalThis,'document'),storage=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+ Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:make,querySelector:make}});
+ Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=>'gon'}});
+ try{let active;const picker=mascotSelector(value=>active=value);
+ for(const [profile,expected] of [[{can_use_gon:true,is_admin:false},'gon'],[{can_use_gon:false,is_admin:true},'frog'],[{},'frog']]){
+ picker.profile('owner',{id:'owner',...profile});assert.equal(active,expected)}
+ picker.profile(null,null);assert.equal(active,'frog');
+ }finally{for(const [name,descriptor] of [['document',doc],['localStorage',storage]]){if(descriptor)Object.defineProperty(globalThis,name,descriptor);else delete globalThis[name]}}
 });

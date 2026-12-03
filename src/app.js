@@ -273,13 +273,13 @@ function clientSingleton(){return globalThis.studyClient??=client()}
 $('profileNav').onclick=()=>{location.href='./account.html'};
 const publishPresence=presencePublisher(mode()===guest?null:clientSingleton(),mode());
 window.addEventListener('online',reload);window.addEventListener('offline',()=>publishPresence(null,[]));
-const syncProfile=setupProfileHeader(mode(),mode()===guest?null:clientSingleton());
+const syncProfile=setupProfileHeader(mode(),mode()===guest?null:clientSingleton(),avatar.profile);
 function tab(name) {
   for (const btn of document.querySelectorAll('[data-tab]')) {
     const current = btn.dataset.tab === name;
     if(current) btn.setAttribute('aria-current','page'); else btn.removeAttribute('aria-current');
     $(btn.dataset.tab).hidden=!current;
-    if(current) $('heading').textContent=btn.textContent.slice(1);
+    if(current) $('heading').textContent=btn.querySelector('[data-short-label]').textContent;
   }
   positionIndicator();
   stats.show(name==='stats');showFriends(name==='friends');
