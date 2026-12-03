@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; connect-src 'self' https://ynkerlimeaujlrszhamx.supabase.co wss://ynkerlimeaujlrszhamx.supabase.co; img-src 'self' data: blob: https://ynkerlimeaujlrszhamx.supabase.co; style-src 'self' 'unsafe-inline'; font-src 'self'; media-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+    />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#211b16" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <title>Conta · Estudômetro</title>
+    <link rel="icon" href="./icons/favicon.png" />
+    <link rel="stylesheet" href="./styles/base.css" />
+    <link rel="stylesheet" href="./styles/account.css" />
+  </head>
+  <body class="accountPage">
+    <main>
+      <img width="180" src="./icons/brand-white.png" alt="Estudômetro" />
+      <article id="gate">
+        <h1>Sua conta</h1>
+        <form id="login">
+          <label
+            >E-mail<input
+              name="email"
+              type="email"
+              autocomplete="email"
+              required /></label
+          ><label
+            >Senha<input
+              name="password"
+              type="password"
+              autocomplete="current-password" /></label
+          ><label id="handleField" hidden
+            >Username<input
+              name="username"
+              maxlength="24"
+              autocomplete="username" /></label
+          ><button class="primary" id="enter">Entrar</button
+          ><button type="button" id="signupMode">Criar conta</button
+          ><button type="button" id="reset">Redefinir senha por e-mail</button>
+        </form>
+        <button id="guest">Continuar sem conta (só neste aparelho)</button>
+      </article>
+      <article id="recovery" hidden>
+        <h1>Definir nova senha</h1>
+        <form id="recoverForm">
+          <input
+            name="password"
+            aria-label="Nova senha"
+            type="password"
+            autocomplete="new-password"
+            minlength="10"
+            required
+          /><button>Salvar nova senha</button>
+        </form>
+      </article>
+      <article id="profile" hidden>
+        <a href="./index.html">← Voltar ao estudo</a>
+        <h1>Meu perfil</h1>
+        <img
+          id="photo"
+          alt="Minha foto"
+          width="96"
+          height="96"
+          src="./assets/avatar/frog-0-base.svg"
+        />
+        <form id="profileForm">
+          <label
+            >Username<input name="username" required maxlength="24" /></label
+          ><small>O username pode ser alterado a cada sete dias.</small
+          ><label
+            >Nome de exibição<input name="display_name" maxlength="40" /></label
+          ><label
+            >Bio <output id="count"></output
+            ><textarea name="bio" maxlength="280"></textarea></label
+          ><label
+            >Visibilidade<select name="profile_visibility">
+              <option value="friends">
+                Só amigos · terceiros encontram apenas o username
+              </option>
+              <option value="public">
+                Público · pessoas com conta podem encontrar meu perfil completo
+              </option>
+              <option value="private">Privado · só eu vejo meu perfil</option>
+            </select></label
+          ><label
+            >Compartilhar estatísticas<select name="share_level">
+              <option value="none">Nenhuma estatística</option>
+              <option value="totals">Totais · tempo e sequência de dias</option>
+              <option value="subjects">
+                Por matéria · inclui o tempo de cada matéria
+              </option>
+            </select></label
+          >
+        <label
+          >Escolher foto<input
+            id="file"
+            type="file"
+            accept="image/jpeg,image/png,image/webp" /></label
+        ><button type="button" id="removePhoto">Remover foto</button>
+          <button type="submit" class="primary" id="saveProfile">Salvar perfil</button>
+          <p id="profileStatus" role="status" aria-live="polite"></p>
+        </form>
+        <hr />
+        <button id="logout">Encerrar sessão</button
+        ><button id="erase">Excluir minha conta e meus dados</button>
+      </article>
+      <div id="accountUpdate" hidden>Nova versão disponível, atualizar? <button id="applyUpdate">Atualizar</button></div>
+      <p id="status" role="status"></p>
+    </main>
+    <dialog id="choice">
+      <form method="dialog">
+        <h2 id="question"></h2>
+        <p id="details"></p>
+        <input id="answer" hidden aria-label="Confirme seu username" />
+        <div id="choices"></div>
+      </form>
+    </dialog>
+    <script src="./vendor/supabase.js"></script>
+    <script type="module" src="./src/account.js"></script>
+  </body>
+</html>

@@ -1,3 +1,4 @@
+import {track,replication} from './journal.js';
 import {trimActive} from './long-session.js';
 import {mergeData,validateBackup} from './backup.js';
 import {draft, complete} from './model.js';
@@ -14,7 +15,8 @@ const migrations = [
     sessions.createIndex('byStart', 'start');
     sessions.createIndex('bySubject', 'subjectId');
   },
-  db => db.createObjectStore('exams', {keyPath:'id'})
+  db => db.createObjectStore('exams', {keyPath:'id'}),
+  db=>{db.createObjectStore('journal',{keyPath:['table','id']}).createIndex('dirty','dirty');db.createObjectStore('syncMeta')}
 ];
 
 export function openStorage(name = 'estudometro') {
@@ -24,9 +26,11 @@ export function openStorage(name = 'estudometro') {
       for (const migrate of migrations.slice(event.oldVersion))
         migrate(request.result, request.transaction);
     };
+    let blocked=false;request.onblocked=()=>{blocked=true;reject(Error('Feche as outras abas do Estudômetro e tente novamente.'))};
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
       const db = request.result;
+      if(blocked){db.close();return}
       db.onversionchange = () => db.close();
       resolve(repository(db));
     };
@@ -35,15 +39,21 @@ export function openStorage(name = 'estudometro') {
 
 function repository(db) {
   // Só resolve após o commit. Erros de escrita abortam a transação inteira.
-  function run(stores, mode, work) {
+  function raw(stores, mode, work) {
     return new Promise((resolve, reject) => {
       const tx = db.transaction(stores, mode);
       let request;
       tx.oncomplete = () => resolve(request?.result);
+      tx.onerror=()=>reject(tx.error||Error('Falha na operação de armazenamento.'));
       tx.onabort = () => reject(tx.error ?? new Error('Transação cancelada.'));
       try { request = work(tx); }
       catch (error) { tx.abort(); reject(error); }
     });
+  }
+  function run(stores,mode,work){
+    const names=[].concat(stores);
+    if(!db.name.startsWith('estudometro-account-')||mode!=='readwrite'||!names.some(n=>['subjects','sessions','settings','exams'].includes(n)))return raw(stores,mode,work);
+    return raw([...new Set([...names,'journal'])],mode,tx=>work(track(tx))).then(result=>{globalThis.dispatchEvent(new Event('local-write'));return result});
   }
   const read = (store, key) => run(store, 'readonly', tx =>
     key === undefined ? tx.objectStore(store).getAll() : tx.objectStore(store).get(key));
@@ -90,9 +100,11 @@ function repository(db) {
     if (!current || current.id !== id) throw new Error('A sessão em andamento mudou.');
   }
   return {
+    replication:replication(raw),
+    name:db.name,
     close: () => db.close(),
-    clearAll:()=>run(Array.from(db.objectStoreNames),'readwrite',tx=>{
-      for(const name of db.objectStoreNames)tx.objectStore(name).clear();
+    clearAll:()=>run(['subjects','sessions','settings','exams','active'],'readwrite',tx=>{
+      for(const name of ['subjects','sessions','settings','exams','active'])tx.objectStore(name).clear();
     }),
     snapshot:()=>databaseSnapshot(),
     restore:(data,replaceAll)=>databaseSnapshot(validateBackup(data),replaceAll),

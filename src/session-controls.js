@@ -6,7 +6,7 @@ export function notificationControls({db,change,finish,current}){
   const audio=new Audio(new URL('../audio/silencio.wav',import.meta.url));audio.loop=true;audio.preload='none';
   let enabled=false, lastKey='',lastSlot=-1;
   function prime(){if(enabled)audio.play().catch(()=>{});}
-  function send(){navigator.serviceWorker?.getRegistration().then(reg=>reg?.active?.postMessage({type:'SYNC_CONTROLS'})).catch(()=>{});}
+  function send(){navigator.serviceWorker?.getRegistration().then(reg=>reg?.active?.postMessage({type:'SYNC_CONTROLS',database:db.name})).catch(()=>{});}
   function media(action,handler){try{navigator.mediaSession.setActionHandler(action,handler);}catch{}}
   function tick(now=Date.now()){
     const {active,subjects}=current();

@@ -59,7 +59,7 @@ export function historyView({db, modal, format, createSubject}) {
       <div class="timefields"><label>Início<input type="datetime-local" required step="any" name="start"></label>
       <label>Fim<input type="datetime-local" required step="any" name="end"></label></div>
       <label>Nota de foco<select required name="focus"><option value="">Escolher nota</option></select></label>
-      <label>Anotação opcional<textarea rows="2" name="note"></textarea></label>`, async data => {
+      <label>Anotação opcional<textarea maxlength="500" rows="2" name="note"></textarea></label>`, async data => {
         const session = recordedSession({subjectId:data.get('course'), start:readTime(data.get('start'), original?.start),
           end:readTime(data.get('end'), original?.end), focus:Number(data.get('focus')), note:data.get('note')}, original);
         await db.commitHistory(session.id, original, session);

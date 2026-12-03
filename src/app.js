@@ -17,7 +17,14 @@ import {longSessionDue,elapsedActive} from './long-session.js';
 import {setupAvatar} from './avatar.js';
 import {examView} from './exams.js';
 import {examples} from './examples.js';
-const db = await openStorage();
+import {setupProfileHeader} from './profile-header.js';
+import {forgetOwnProfile} from './account-state.js';
+import {diagnose} from './diagnostics.js';
+import {synchronizer} from './sync.js';
+import {mode,databaseName,guest,client} from './account-state.js';
+const db = await openStorage(databaseName(mode()));
+if(mode()!==guest){$('accountLink').textContent='Meu perfil';$('exitLink').href='./account.html?logout';$('exitLink').hidden=false}
+
 const syncMotion=await configureMotion(db);
 $('versionInfo').textContent = 'Versão ' + CACHE_VERSION;
 setupUpdates({workers:navigator.serviceWorker,banner:$('appUpdate'),button:$('applyUpdate'),page:document,
@@ -55,7 +62,7 @@ async function storageFacts(){
 }
 document.addEventListener('backup-saved',()=>{backupReminder();storageFacts();});
 $('eraseAll').onclick=()=>{
-  modal('Apagar todos os dados?','<p>O histórico, as provas, as matérias e os ajustes serão removidos deste navegador.</p><button type="button" id="safetyExport">Exportar backup antes</button><label><input type="checkbox" required> Quero apagar todos os dados locais.</label><label>Para confirmar, digite APAGAR<input required name="phrase" pattern="APAGAR" autocomplete="off"></label>',async data=>{
+  modal('Apagar todos os dados?','<p>O histórico, as provas, as matérias e os ajustes serão apagados. Com uma conta conectada, essa exclusão também será sincronizada com os outros aparelhos.</p><button type="button" id="safetyExport">Exportar backup antes</button><label><input type="checkbox" required> Quero apagar os dados de estudo.</label><label>Para confirmar, digite APAGAR<input required name="phrase" pattern="APAGAR" autocomplete="off"></label>',async data=>{
     if(data.get('phrase')!=='APAGAR')throw Error('Digite APAGAR para confirmar.');
     await db.clearAll();
   },'Apagar definitivamente','Item excluído');
@@ -106,6 +113,7 @@ $('generateExamples').onclick=()=>change(()=>{
 });
 $('removeExamples').onclick=()=>modal('Remover dados de exemplo?','<p>As sessões marcadas como exemplo serão removidas.</p>',()=>db.removeExamples(),'Remover exemplos','Item excluído');
 let refreshId=0, toastTimer, submitting=false, successText='';
+window.addEventListener('study-action-error',()=>toast('Algo deu errado, tente novamente'));
 function toast(text){
   const message=$('message');
   clearTimeout(toastTimer);
@@ -172,7 +180,8 @@ async function change(action) {
   if (busy) return;
   busy = true;
   try { await action(); await reload(); channel?.postMessage('refresh'); }
-  catch (error) { ($('modal').open ? $('formError') : $('message')).textContent =
+  catch (error) { if(error instanceof TypeError || error instanceof ReferenceError){diagnose(error,{action:true});await reload();return;}
+    ($('modal').open ? $('formError') : $('message')).textContent =
     error.name==='QuotaExceededError'?'Espaço insuficiente para salvar. Exporte um backup e libere espaço no dispositivo.':error.message; await reload(); }
   finally { busy = false; }
 }
@@ -220,6 +229,11 @@ function summary() {
     return bar;
   }));
 }
+import {friendsPage} from './friends.js';
+const showFriends=mode()===guest?()=>{$('friendSearch').hidden=true;$('friendsStatus').textContent='Entre na sua conta pelos Ajustes para adicionar amigos.'}:friendsPage(clientSingleton(),mode());
+function clientSingleton(){return globalThis.studyClient??=client()}
+$('profileNav').onclick=()=>{location.href='./account.html'};
+const syncProfile=setupProfileHeader(mode(),mode()===guest?null:clientSingleton());
 function tab(name) {
   for (const btn of document.querySelectorAll('[data-tab]')) {
     const current = btn.dataset.tab === name;
@@ -228,7 +242,7 @@ function tab(name) {
     if(current) $('heading').textContent=btn.textContent.slice(1);
   }
   positionIndicator();
-  stats.show(name==='stats');
+  stats.show(name==='stats');showFriends(name==='friends');
   if(name==='settings')storageFacts();
   $('message').textContent='';
 }
@@ -264,7 +278,7 @@ $('form').onsubmit=async e=>{
   }finally{submitting=false;$('submit').disabled=false;}
 };
 function edit(s) {
-  modal(s?'Editar matéria':'Nova matéria','<label>Nome<input required maxlength="80" name="name" autofocus></label><label>Emoji<input required maxlength="24" name="icon"></label><label>Cor<input type="color" name="color"></label>',async data=>{
+  modal(s?'Editar matéria':'Nova matéria','<label>Nome<input required maxlength="40" name="name" autofocus></label><label>Emoji<input required maxlength="24" name="icon"></label><label>Cor<input type="color" name="color"></label>',async data=>{
     const value=subject(data.get('name'),data.get('color'),data.get('icon'));
     if(s) Object.assign(value,{id:s.id,createdAt:s.createdAt,archived:s.archived});
     await db.saveSubject(value);
@@ -301,7 +315,7 @@ async function finishCurrent(adjust){
   if(!paused()) await change(()=>db.setPaused(id,true));
   if(active?.id!==id || !paused())return;
   if($('clockcard').classList.contains('full')) await fullscreen();
-  modal('Finalizar sessão',(adjust?'<label>Duração ativa corrigida (minutos)<input name="corrected" required type="number" min="0.001" step="any"></label>':'')+'<label>Nota de foco<select required name="focus"><option value="">Escolher nota</option>'+[1,2,3,4,5].map(n=>'<option>'+n+'</option>').join('')+'</select></label><label>Anotação opcional<textarea name="note" rows="3"></textarea></label>',async data=>{
+  modal('Finalizar sessão',(adjust?'<label>Duração ativa corrigida (minutos)<input name="corrected" required type="number" min="0.001" step="any"></label>':'')+'<label>Nota de foco<select required name="focus"><option value="">Escolher nota</option>'+[1,2,3,4,5].map(n=>'<option>'+n+'</option>').join('')+'</select></label><label>Anotação opcional<textarea maxlength="500" name="note" rows="3"></textarea></label>',async data=>{
     const saved=await db.finishSession(id,Date.now(),Number(data.get('focus')),data.get('note'),adjust?Math.round(Number(data.get('corrected'))*60000):undefined);return ()=>{avatar.completed(saved);$('message').textContent='Sessão salva.';};
   },'Salvar sessão');
   if(adjust)$('form').elements.corrected.value=Math.floor(elapsedActive(active,Date.now())/60000);
@@ -352,3 +366,16 @@ setInterval(tick,250); // O intervalo atualiza a tela. O tempo vem dos timestamp
 
 
 
+
+if(mode()!==guest){
+  const api=clientSingleton(),owner=mode();$('syncPanel').hidden=false;
+  const controller=synchronizer(api,db,owner,text=>{
+    $('syncStatus').textContent=text;const last=controller.last();
+    $('lastSync').textContent=last?'Última sincronização em '+new Date(last).toLocaleString('pt-BR'):'Primeira sincronização pendente.';
+  },reload,syncProfile);
+  $('syncNow').onclick=()=>controller.sync().catch(error=>diagnose(error,{action:true}));
+  const stop=controller.start();
+  api.auth.onAuthStateChange(event=>{
+    if(event==='SIGNED_OUT'){stop();forgetOwnProfile(owner);localStorage.removeItem('estudometro-workspace');location.replace('./account.html')}
+  });
+}

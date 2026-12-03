@@ -7,9 +7,9 @@ Na pasta que contém index.html, execute `python -m http.server 8000`. Abra http
 ## Publicar gratuitamente no GitHub Pages
 
 1. Entre no GitHub e crie um repositório **público**, por exemplo `estudometro`. O GitHub Free permite usar Pages em repositórios públicos.
-2. Em **Add file → Upload files**, envie o conteúdo desta pasta mantendo a estrutura. Na raiz da branch `main` devem ficar `index.html`, `manifest.json` e `sw.js`, ao lado de `src/`, `styles/`, `vendor/`, `icons/` e `audio/`. Inclua `test.html`, usado pelo cache offline. Confirme com **Commit changes**.
+2. Em **Add file → Upload files**, envie o conteúdo desta pasta mantendo a estrutura. Na raiz da branch `main` devem ficar `index.html`, `manifest.json` e `sw.js`, ao lado de `src/`, `styles/`, `vendor/`, `icons/` e `audio/`. Inclua também `account.html`, `assets/` e `test.html`, usado pelo cache offline. Confirme com **Commit changes**.
 3. Abra **Settings → Pages → Build and deployment**. Escolha **Deploy from a branch**, selecione **main**, pasta **/(root)** e clique em **Save**.
-4. Quando a publicação terminar, use **Visit site**. Para esse nome de repositório, o endereço será `https://SEU-USUARIO.github.io/estudometro/`. O projeto é estático, com recursos locais, sem chaves de API, serviço pago ou etapa de compilação. [Documentação do GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+4. Quando a publicação terminar, use **Visit site**. Para esse nome de repositório, o endereço será `https://SEU-USUARIO.github.io/estudometro/`. O projeto é estático, com recursos locais, com chave publicável para as funções de conta e sem etapa de compilação. [Documentação do GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
 5. Para conferir o caminho de subdiretório antes de publicar, rode `python -m http.server 8000` **na pasta que contém a pasta estudometro** e abra `http://localhost:8000/estudometro/`.
 
 ## Instalar no Galaxy Tab e usar offline
@@ -96,3 +96,27 @@ Para executar todos os testes unitários, use `node --test tests/*.test.mjs`.
 As quatro ilustrações vetoriais ficam em `assets/avatar/` e usam a mesma caixa de 1024 × 1024. O estágio muda ao completar 30, 120 e 240 minutos ativos, inclusive se o estudo atravessar a meia-noite. Ajuste os três limites em **Ajustes → Avatar da sessão**. A conclusão exibe por um instante a duração salva e o estágio atingido. A pausa e o modo de movimento reduzido suspendem os efeitos contínuos.
 
 O original do ícone é `assets/icon-source.svg`. As versões para instalação são rasterizadas com fundo #1f211c; as versões maskable reservam uma margem de 20%.
+
+## Ativar contas e sincronização no Supabase Free
+
+1. Crie ou abra o projeto no plano Free. Habilite a Data API com o schema `public` exposto. Em **SQL Editor → New query**, cole o conteúdo completo de `supabase/schema.sql` e execute **Run**. O script cria tabelas, índices, políticas, funções e o bucket privado de avatares em uma transação. Mantenha o acesso automático a novas tabelas desativado.
+   Em seguida, execute `supabase/migracao-admin.sql`. O último comentário contém o comando de promoção manual pelo e-mail do Auth.
+2. Em **Authentication → Sign In / Providers**, habilite e-mail/senha e desative **Confirm email** para o cadastro direto solicitado. Defina senha mínima de **10 caracteres**. Em **URL Configuration**, configure **Site URL** como `https://gbmottacr.github.io/estudometro/` e adicione às URLs permitidas `https://gbmottacr.github.io/estudometro/account.html?recovery=1` e `http://localhost:8000/account.html?recovery=1`. No template de recuperação mantenha o link de confirmação gerado pelo Supabase. [Redirecionamento do Auth](https://supabase.com/docs/guides/auth/redirect-urls)
+3. Após cadastrar as contas desejadas, desative **Allow new users to sign up**. As contas existentes continuam podendo entrar. O remetente padrão do Supabase só envia recuperação para e-mails da equipe do projeto. Para recuperar contas de amigos, configure um SMTP próprio em Auth e teste o link com um endereço externo. [Envio de e-mails no Supabase](https://supabase.com/docs/guides/auth/auth-smtp)
+4. Em **Realtime → Settings**, desative **Allow public access**. O canal privado da conta recebe apenas avisos para consultar novamente as permissões. A aba Amigos também revalida ao ganhar foco e periodicamente. [Autorização do Realtime](https://supabase.com/docs/guides/realtime/authorization)
+5. A URL e a chave publicável ficam em `src/config.js`. O SDK 2.120.0 e a licença estão em `vendor/`. O PWA instala esses arquivos localmente. Todas as chamadas à nuvem passam diretamente ao host configurado. Publique pelo procedimento de GitHub Pages acima, incluindo a nova página de conta e todos os módulos.
+6. Abra Ajustes e confira a versão **2026.12.03.5**. Na primeira entrada escolha **Continuar sem conta** para reencontrar o banco de estudo usado pelas versões anteriores. Cada conta começa com seu próprio banco. Para levar os estudos do modo sem conta, exporte nele e importe a cópia na conta desejada.
+
+### Sincronização, saída e privacidade
+
+O IndexedDB guarda cada alteração e a entrada da fila juntas. O servidor compara `updated_at` para resolver conflitos e atribui uma revisão em ordem de gravação. O cursor de leitura usa essa revisão para também encontrar alterações antigas que só chegaram ao servidor hoje. Exclusões deixam marcas que os demais aparelhos recebem. A sincronização inclui sessões finalizadas, matérias, provas e preferências de estudo. A sessão em andamento, os exemplos, a permissão de notificações e os lembretes deste aparelho ficam locais.
+
+Em **Encerrar sessão**, escolha **Manter dados** para voltar depois com a mesma conta. **Limpar este aparelho** remove a cópia do dispositivo. Já **Apagar todos os dados** dentro de uma conta sincroniza a exclusão dos registros de estudo. O botão no perfil para excluir a conta também remove o cadastro e a foto. Antes de entregar um aparelho compartilhado, exporte a cópia desejada e saia com a opção de limpeza.
+
+No modo offline, Amigos identifica a última consulta guardada nesta aba. Uma mudança remota de visibilidade só pode chegar quando a conexão voltar. A busca, os pedidos e a edição de perfil exigem conexão. A comparação usa dias civis de São Paulo e semana iniciada na segunda-feira.
+
+### Verificação
+
+- Execute `node --test tests/*.test.mjs`. Para repetir os testes opcionais de banco em memória, em uma cópia de desenvolvimento instale `npm install --no-save --package-lock=false fake-indexeddb@6.2.8 @electric-sql/pglite@0.6.1` e rode `node tests/cloud-indexeddb.mjs` e `node tests/security-postgres.mjs`. Esses pacotes servem somente para os testes. O teste PostgreSQL simula Auth, Storage e transporte Realtime e usa uma collation de teste.
+- Execute o [roteiro de permissões com duas contas](supabase/SEGURANCA.md) para validar a integração com os serviços reais.
+- No Galaxy Tab, instale a atualização, inicie e finalize uma sessão em modo avião, feche e reabra o app, reconecte e confira a sessão em outro aparelho. Teste também a escolha da foto na galeria, recuperação por e-mail, logout com limpeza, notificações após trocar de conta e a leitura dos gráficos de comparação em tela dividida.

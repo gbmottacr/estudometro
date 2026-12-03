@@ -4,6 +4,9 @@ import {openStorage} from './src/storage.js';
 const prefix = 'estudometro:' + self.registration.scope + ':';
 const cacheName = prefix + CACHE_VERSION;
 const assets = [
+  "src/profile-header.js","src/friends.js","src/diagnostics.js","src/sync.js","src/journal.js","src/sync-model.js",
+  "account.html","src/account-state.js","src/account.js","src/profile-save.js","src/boot.js","styles/account.css",
+  "src/config.js","vendor/supabase.js","vendor/supabase-LICENSE.txt",
   "src/modal-flow.js",
   "src/pwa-update.js",
   "src/avatar.js","assets/avatar/frog-0-base.svg","assets/avatar/frog-1-focused.svg","assets/avatar/frog-2-legend.svg","assets/avatar/frog-3-legend-blue.svg",
@@ -83,7 +86,7 @@ self.addEventListener('fetch', event => {
   if (!urls.has(url.href)) return;
   event.respondWith(caches.open(cacheName).then(async cache=>{
     const response=await cache.match(url.href);
-    if(!response)return fetch(event.request);
+    if(!response)return new Response('Cache incompleto. Reabra para atualizar.',{status:503});
     if(!url.pathname.endsWith('/audio/silencio.wav'))return response;
     const bytes=await response.arrayBuffer(),range=event.request.headers.get('Range');
     const headers={'Content-Type':'audio/wav','Accept-Ranges':'bytes'};
@@ -116,14 +119,15 @@ async function syncNotification(db){
   const subjects=await db.getSubjects(),name=subjects.find(s=>s.id===active.subjectId)?.name ?? 'Estudo';
   const paused=active.pauses.at(-1)?.end===null;
   const actions=paused?[]:[{action:'pause',title:'Pausar'}];actions.push({action:'finish',title:'Finalizar'});
-  await self.registration.showNotification(name,{body:(paused?'Pausada':'Em estudo')+' · início às '+new Date(active.start).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),tag:notificationTag,silent:true,renotify:false,icon:new URL('./icons/app-192.png',self.registration.scope).href,data:{id:active.id},actions});
+  await self.registration.showNotification(name,{body:(paused?'Pausada':'Em estudo')+' · início às '+new Date(active.start).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),tag:notificationTag,silent:true,renotify:false,icon:new URL('./icons/app-192.png',self.registration.scope).href,data:{id:active.id,database:db.name},actions});
 }
-async function withDatabase(action){
-  const db=await openStorage();
+async function withDatabase(action,name='estudometro'){
+  if(name!=='estudometro'&&!/^estudometro-account-[0-9a-f-]{36}$/i.test(name))return;
+  const db=await openStorage(name);
   try{await action(db);}finally{db.close();}
 }
 self.addEventListener('message',e=>{
-  if(e.data?.type==='SYNC_CONTROLS')e.waitUntil(withDatabase(syncNotification).catch(()=>{}));
+  if(e.data?.type==='SYNC_CONTROLS')e.waitUntil(withDatabase(syncNotification,e.data.database).catch(()=>{}));
 });
 self.addEventListener('notificationclick',e=>{
   if(e.notification.tag!==notificationTag)return;
@@ -139,5 +143,5 @@ self.addEventListener('notificationclick',e=>{
       if(page)await page.focus();else await self.clients.openWindow(self.registration.scope);
     }
     await syncNotification(db);
-  }).catch(()=>{}));
+  },e.notification.data?.database).catch(()=>{}));
 });
