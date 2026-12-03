@@ -20,6 +20,8 @@ import {examples} from './examples.js';
 import {setupProfileHeader} from './profile-header.js';
 import {forgetOwnProfile} from './account-state.js';
 import {diagnose} from './diagnostics.js';
+import {blockTime} from './study-block.js';
+import {presencePublisher,livePayload} from './presence.js';
 import {synchronizer} from './sync.js';
 import {mode,databaseName,guest,client} from './account-state.js';
 const db = await openStorage(databaseName(mode()));
@@ -126,6 +128,10 @@ async function reload(){
     const snapshot=await db.snapshot();
     if(id!==refreshId)return true;
     ({active,subjects,sessions}=snapshot);
+    if(blockTime(active,Date.now())?.deadline!=null && await db.expireBlock(active.id,Date.now())){
+      signalBlock();return reload();
+    }
+    publishPresence(active,subjects);
     const settings=new Map(snapshot.settings),events=snapshot.exams;
     target=settings.get('dailyMinutes') ?? 120;weeklyTarget=settings.get('weeklyMinutes') ?? target*7;
     longHours=settings.get('longSessionHours') ?? 3;
@@ -161,7 +167,25 @@ async function reload(){
     console.error('Atualização dos dados locais',error);toast('Erro ao atualizar a tela');return false;
   }
 }
+let blockAudio,expiring=false;
+function primeBlockSound(){
+  try{blockAudio??=new AudioContext();blockAudio.resume().catch(()=>{})}catch{}
+}
+function signalBlock(){
+  if(blockAudio?.state!=='running')return;
+  const tone=blockAudio.createOscillator(),gain=blockAudio.createGain(),at=blockAudio.currentTime;
+  tone.frequency.value=580;gain.gain.setValueAtTime(.001,at);gain.gain.exponentialRampToValueAtTime(.08,at+.04);gain.gain.exponentialRampToValueAtTime(.001,at+.45);
+  tone.connect(gain).connect(blockAudio.destination);tone.start();tone.stop(at+.46);
+}
+$('timerMode').onchange=()=>{$('blockOptions').hidden=$('timerMode').value!=='countdown';tick()};
+for(const b of document.querySelectorAll('[data-min]'))b.onclick=()=>{$('blockMinutes').value=b.dataset.min;tick()};
+$('blockMinutes').oninput=()=>tick();
+$('blockContinue').onclick=()=>change(()=>db.continueFree(active.id,Date.now()));
+$('blockFinish').onclick=()=>finishCurrent(false);
 function renderTimerControls(){
+  if(active){$('timerMode').value=active.mode==='countdown'?'countdown':'free';if(active.targetDurationMs)$('blockMinutes').value=active.targetDurationMs/60000}
+  $('timerMode').disabled=!!active;$('blockOptions').hidden=!!active||$('timerMode').value!=='countdown';
+  $('blockResult').hidden=!active?.blockDone;$('toggle').hidden=!!active?.blockDone;
   const choices = subjects.filter(s => !s.archived || s.id === active?.subjectId);
   selected = active?.subjectId ?? (choices.some(s => s.id === selected) ? selected : choices[0]?.id);
   $('selection').replaceChildren(...choices.map(s => new Option(s.icon + '　' + s.name,s.id)));
@@ -170,7 +194,7 @@ function renderTimerControls(){
   $('selection').disabled = !!active || !choices.length;
   $('state').textContent = !active ? 'Pronto para iniciar' : paused() ? 'Sessão pausada' : 'Em estudo';
   $('toggle').textContent = active ? paused() ? '▶　Retomar' : 'Ⅱ　Pausar' : selected ? '▶　Iniciar sessão' : '＋　Criar matéria';
-  $('finish').hidden = !active;
+  $('finish').hidden = !active||!!active.blockDone;
   $('removeExamples').hidden=!sessions.some(s=>s.isExample);
   $('generateExamples').disabled=!$('removeExamples').hidden;
   document.getElementById('clockcard').classList.toggle('running',Boolean(active) && !paused());
@@ -195,7 +219,13 @@ function tick() {
 }
 function renderTime(now){
   const ms = active ? activeIntervals(active, Math.max(now,active.start,active.pauses.at(-1)?.end ?? active.pauses.at(-1)?.start ?? 0)).reduce((sum,[a,b]) => sum+b-a,0) : 0;
-  const displayMs=avatar.update(active,ms,paused());
+  const block=blockTime(active,now);
+  if(block?.deadline!=null&&!expiring&&!busy){
+    expiring=true;
+    change(async()=>{if(await db.expireBlock(active.id,now))signalBlock()}).finally(()=>{expiring=false});
+  }
+  const studied=avatar.update(active,block?Math.min(ms,active.targetDurationMs):ms,paused());
+  const displayMs=block?Math.ceil(block.remaining/1000)*1000:!active&&$('timerMode').value==='countdown'?Math.max(0,Number($('blockMinutes').value)||0)*60000:studied;
   const sec = Math.floor(displayMs/1000);
   const display = [Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(n=>String(n).padStart(2,'0')).join(':');
   renderDigits($('digits'), display);
@@ -230,9 +260,11 @@ function summary() {
   }));
 }
 import {friendsPage} from './friends.js';
-const showFriends=mode()===guest?()=>{$('friendSearch').hidden=true;$('friendsStatus').textContent='Entre na sua conta pelos Ajustes para adicionar amigos.'}:friendsPage(clientSingleton(),mode());
+const showFriends=mode()===guest?()=>{$('friendSearch').hidden=true;$('friendsStatus').textContent='Entre na sua conta pelos Ajustes para adicionar amigos.'}:friendsPage(clientSingleton(),mode(),()=>livePayload(active,subjects?.find(s=>s.id===active?.subjectId)));
 function clientSingleton(){return globalThis.studyClient??=client()}
 $('profileNav').onclick=()=>{location.href='./account.html'};
+const publishPresence=presencePublisher(mode()===guest?null:clientSingleton(),mode());
+window.addEventListener('online',reload);window.addEventListener('offline',()=>publishPresence(null,[]));
 const syncProfile=setupProfileHeader(mode(),mode()===guest?null:clientSingleton());
 function tab(name) {
   for (const btn of document.querySelectorAll('[data-tab]')) {
@@ -306,7 +338,10 @@ $('selection').onchange=e=>change(async()=>{selected=e.target.value;await db.sav
 $('toggle').onclick=()=>{
   if(!active && !selected) return edit();
   if(!active || paused())controls.prime();
-  return change(()=>active ? db.setPaused(active.id,!paused()) : db.startSession(selected));
+  const countdown=$('timerMode').value==='countdown';
+  if(!active&&countdown&&!$('blockMinutes').reportValidity())return;
+  if(countdown)primeBlockSound();
+  return change(()=>active ? db.setPaused(active.id,!paused()) : db.startSession(selected,Date.now(),countdown?Number($('blockMinutes').value)*60000:null));
 };
 $('finish').onclick=()=>finishCurrent(false);
 async function finishCurrent(adjust){
@@ -320,7 +355,8 @@ async function finishCurrent(adjust){
   },'Salvar sessão');
   if(adjust)$('form').elements.corrected.value=Math.floor(elapsedActive(active,Date.now())/60000);
   const dialog = document.getElementById('modal');
-  dialog.dataset.elapsed = document.getElementById('digits').textContent;
+  const elapsed=Math.floor(elapsedActive(active,Date.now())/1000);
+  dialog.dataset.elapsed=[Math.floor(elapsed/3600),Math.floor(elapsed/60)%60,elapsed%60].map(n=>String(n).padStart(2,'0')).join(':');
   dialog.classList.add('completion');
 };
 function configureGoals(){

@@ -23,6 +23,8 @@ assert.equal((await run('select is_admin from public.profiles where id=$1',[b]))
 await run('update public.profiles set is_admin=true where id=$1',[a]);
 await pg.exec(migration);
 assert.equal((await run('select is_admin from public.profiles where id=$1',[a]))[0].is_admin,true);
+const liveMigration=fs.readFileSync(new URL('../supabase/migracao-status-ao-vivo.sql',import.meta.url),'utf8');
+await pg.exec(liveMigration);await pg.exec(liveMigration);
 await pg.exec('set role authenticated');
 await as(b);
 await assert.rejects(run('update public.profiles set is_admin=true where id=$1',[b]),e=>e.code==='42501');
@@ -53,9 +55,22 @@ await as(b);
 assert.equal((await run('select * from public.sessions')).length, 0);
 assert.equal((await run('select public.est_totals($1) c', [a]))[0].c, null);
 await as(a);
+await run("update public.profiles set active_session_started_at=now()-interval '1 minute',active_subject_name='Matemática',active_subject_color='#123456' where id=$1",[a]);
 await action(b, 'request');
 await as(b);
+const friend=async()=> (await run('select public.est_friends() row'))[0]?.row.profile;
+assert.equal((await friend()).active_session_started_at,null);
 await action(a, 'accept');
+assert.ok((await friend()).active_session_started_at);
+assert.equal((await friend()).active_subject_name,null);assert.equal((await friend()).active_subject_color,null);
+await as(a);await run("update public.profiles set share_level='subjects' where id=$1",[a]);
+await as(b);assert.equal((await friend()).active_subject_name,'Matemática');assert.equal((await friend()).active_subject_color,'#123456');
+await as(a);await run("update public.profiles set profile_visibility='private' where id=$1",[a]);
+await as(b);assert.equal(await friend(),undefined);
+await as(a);await run("update public.profiles set profile_visibility='friends',share_level='none' where id=$1",[a]);
+await as(b);assert.equal((await friend()).active_session_started_at,null);
+await as(a);await run("update public.profiles set share_level='totals',active_session_started_at=now()-interval '13 hours' where id=$1",[a]);
+await as(b);assert.equal((await friend()).active_session_started_at,null);
 for(const result of [await run("select public.est_find('alfa')"),await run('select public.est_friends()'),await run('select public.est_compare($1)',[a])]){
   assert.ok(!JSON.stringify(result).includes('is_admin'));
 }

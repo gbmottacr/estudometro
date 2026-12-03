@@ -40,6 +40,21 @@ await b.replication.apply('sessions', [
 assert.equal((await b.getSessions()).length, 0);
 await a.clearAll();
 assert.equal((await a.replication.pending()).length, 4);
+// Encerramento em outra abertura respeita o instante em que o bloco chegou a zero.
+const started=Date.now()-200000;
+const block=await a.startSession(subject.id,started,60000);
+await a.setPaused(block.id,true,started+20000);
+await a.setPaused(block.id,false,started+50000);
+const reopened=await openStorage(a.name);
+assert.equal((await reopened.getActive()).targetDurationMs,60000);
+assert.ok(await reopened.expireBlock(block.id,started+150000));
+assert.equal((await reopened.getActive()).pauses.at(-1).start,started+90000);
+assert.equal(await a.expireBlock(block.id,started+160000),false);
+await reopened.continueFree(block.id,started+170000);
+assert.equal((await a.getActive()).mode,'free');
+const completed=await a.finishSession(block.id,started+180000,4,'');
+assert.equal(completed.duration,70000);
+reopened.close();
 a.close();
 b.close();
 console.log(

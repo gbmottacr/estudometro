@@ -1,4 +1,5 @@
-import { checked, errorMessage } from './account-state.js';
+import { periodMetrics } from './study-block.js';
+import { checked, errorMessage, readOwnProfile } from './account-state.js';
 const $ = (id) => document.getElementById(id);
 function el(tag, text) {
   const item = document.createElement(tag);
@@ -9,7 +10,7 @@ const hours = (v) =>
   new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(
     (v || 0) / 3600000,
   ) + ' h';
-export function friendsPage(api, owner) {
+export function friendsPage(api, owner, currentLive) {
   const cacheKey = 'estudo-friends:' + owner;
   let chart,
     generation = 0,
@@ -45,7 +46,8 @@ export function friendsPage(api, owner) {
       try {
         await action();
       } catch (e) {
-        status(errorMessage(e));
+        if (dialog.open) $('friendCompare').textContent = errorMessage(e);
+        else status(errorMessage(e));
       } finally {
         b.disabled = false;
       }
@@ -62,18 +64,64 @@ export function friendsPage(api, owner) {
     $('friendRows').replaceChildren();
     await refresh();
   }
+  function updateClocks() {
+    for (const badge of document.querySelectorAll('[data-live-start]')) {
+      const ms = Date.now() - Number(badge.dataset.liveStart);
+      if (!navigator.onLine || ms > 43200000) {
+        badge.remove();
+        continue;
+      }
+      const sec = Math.max(0, Math.floor(ms / 1000));
+      badge.querySelector('time').textContent = [
+        Math.floor(sec / 3600),
+        Math.floor(sec / 60) % 60,
+        sec % 60,
+      ]
+        .map((n) => String(n).padStart(2, '0'))
+        .join(':');
+    }
+  }
+  function liveBadge(p) {
+    const start = Date.parse(p.active_session_started_at);
+    if (
+      !navigator.onLine ||
+      !(start >= Date.now() - 43200000) ||
+      start > Date.now() + 1000
+    )
+      return null;
+    const badge = el('span', 'Estudando agora');
+    badge.className = 'liveBadge';
+    badge.dataset.liveStart = start;
+    if (p.active_subject_name) {
+      const subject = el('span', p.active_subject_name);
+      if (/^#[a-f0-9]{6}$/i.test(p.active_subject_color))
+        subject.style.borderLeft = '4px solid ' + p.active_subject_color;
+      badge.append(subject);
+    }
+    badge.append(el('time'));
+    return badge;
+  }
   function card(p, actions, token) {
     const row = el('article'),
       img = el('img');
     img.className = 'friendPhoto';
     img.alt = '';
     img.src = './assets/avatar/frog-0-base.svg';
-    row.append(
-      img,
+    const identity = el('div'),
+      info = el('div'),
+      buttons = el('div');
+    row.className = 'friendRow';
+    identity.className = 'friendIdentity';
+    buttons.className = 'friendActions';
+    info.append(
       el('h3', p.display_name || p.username),
       el('small', '@' + p.username),
     );
-    if (p.bio) row.append(el('p', p.bio));
+    if (p.bio) info.append(el('p', p.bio));
+    const badge = liveBadge(p);
+    if (badge) info.append(badge);
+    identity.append(img, info);
+    row.append(identity, buttons);
     if (p.avatar_path && navigator.onLine) {
       api.storage
         .from('avatars')
@@ -88,7 +136,7 @@ export function friendsPage(api, owner) {
         .catch(() => {});
     }
     for (const [label, verb] of actions)
-      row.append(
+      buttons.append(
         button(label, () =>
           verb === 'compare' ? compare(p) : action(p.id, verb),
         ),
@@ -140,135 +188,235 @@ export function friendsPage(api, owner) {
       for (const r of items) host.append(card(r.profile, actions, token));
     }
   }
-  async function display(pair, name, token) {
+  const dialog = $('compareDialog');
+  let period = 7;
+  $('closeCompare').onclick = () => dialog.close();
+  dialog.onclick = (e) => {
+    if (e.target !== dialog) return;
+    const r = dialog.getBoundingClientRect();
+    if (
+      e.clientX < r.left ||
+      e.clientX > r.right ||
+      e.clientY < r.top ||
+      e.clientY > r.bottom
+    )
+      dialog.close();
+  };
+  dialog.onclose = () => {
+    chosen = null;
+    ++generation;
     clearDetail();
-    const host = $('friendCompare');
-    host.append(el('h3', 'Comparação com ' + name));
+  };
+  async function display(pair, p, token) {
+    clearDetail();
+    const host = $('friendCompare'),
+      own = { ...readOwnProfile(owner), ...currentLive() },
+      people = el('div');
+    people.className = 'comparePeople';
+    for (const [person, fallback] of [
+      [own, 'Você'],
+      [p, 'Amigo'],
+    ]) {
+      const box = el('div'),
+        img = el('img');
+      img.alt = '';
+      img.className = 'friendPhoto';
+      img.src = './assets/avatar/frog-0-base.svg';
+      box.append(
+        img,
+        el('strong', person.display_name || person.username || fallback),
+        el('small', person.username ? '@' + person.username : ''),
+      );
+      const badge = liveBadge(person);
+      if (badge) box.append(badge);
+      if (person.avatar_path && navigator.onLine)
+        api.storage
+          .from('avatars')
+          .download(person.avatar_path)
+          .then(({ data, error }) => {
+            if (error || !img.isConnected || token !== generation) return;
+            const url = URL.createObjectURL(data);
+            img.onload = img.onerror = () => URL.revokeObjectURL(url);
+            img.src = url;
+          })
+          .catch(() => {});
+      people.append(box);
+    }
+    host.append(people);
+    updateClocks();
     if (!pair) {
       host.append(
         el(
           'p',
-          'Comparação indisponível pelas configurações de compartilhamento.',
+          'Comparação indisponível pelas configurações de privacidade ou sem dados guardados.',
         ),
       );
       return;
     }
-    const { me, friend } = pair;
-    const total = (p) => Object.values(p.days).reduce((a, b) => a + b, 0);
-    for (const [label, a, b] of [
-      ['Hoje', me.today, friend.today],
-      ['Semana', me.week, friend.week],
-      ['Últimos 30 dias', total(me), total(friend)],
+    const tabs = el('div'),
+      metrics = el('div');
+    tabs.className = 'periodTabs';
+    metrics.className = 'compareMetrics';
+    host.append(tabs, metrics);
+    function draw() {
+      metrics.replaceChildren();
+      for (const tab of tabs.children)
+        tab.setAttribute('aria-pressed', String(Number(tab.value) === period));
+      const sides = [
+        periodMetrics(pair.me, period),
+        periodMetrics(pair.friend, period),
+      ];
+      for (const [key, label] of [
+        ['total', 'Tempo total estudado'],
+        ['average', 'Média diária'],
+        ['active', 'Dias ativos'],
+      ]) {
+        const article = el('article');
+        article.append(el('h3', label));
+        const cols = el('div');
+        cols.className = 'metricSides';
+        sides.forEach((side, i) => {
+          const col = el('div'),
+            bar = el('progress');
+          bar.max = Math.max(1, ...sides.map((x) => x[key]));
+          bar.value = side[key];
+          col.classList.toggle('leading', side[key] > sides[1 - i][key]);
+          col.append(
+            el('small', i ? p.display_name || p.username : 'Você'),
+            el(
+              'strong',
+              key === 'active' ? String(side[key]) : hours(side[key]),
+            ),
+            bar,
+          );
+          cols.append(col);
+        });
+        article.append(cols);
+        metrics.append(article);
+      }
+      if (p.share_level === 'subjects') {
+        const cols = el('div');
+        cols.className = 'metricSides';
+        sides.forEach((side, i) => {
+          const col = el('div');
+          col.append(el('h4', i ? p.display_name || p.username : 'Você'));
+          for (const r of side.subjects) {
+            const line = el('p', r.name + ' · ' + hours(r.ms));
+            line.className = 'subjectLine';
+            if (/^#[0-9a-f]{6}$/i.test(r.color))
+              line.style.borderColor = r.color;
+            col.append(line);
+          }
+          if (!side.subjects.length)
+            col.append(el('p', 'Sem estudo no período.'));
+          cols.append(col);
+        });
+        metrics.append(el('h3', 'Por matéria'), cols);
+      } else
+        metrics.append(el('p', 'Este amigo compartilha apenas o tempo total.'));
+    }
+    for (const [days, label] of [
+      [1, 'Hoje'],
+      [7, '7 dias'],
+      [30, '30 dias'],
+    ]) {
+      const b = button(label, () => {
+        period = days;
+        draw();
+      });
+      b.value = days;
+      tabs.append(b);
+    }
+    draw();
+    const details = el('details');
+    details.append(el('summary', 'Evolução e sequência de estudos'));
+    for (const [label, who] of [
+      ['Você', pair.me],
+      [p.username, pair.friend],
     ])
-      host.append(
+      details.append(
         el(
           'p',
           label +
-            ' · Você ' +
-            hours(a) +
-            ' · ' +
-            name +
-            ' ' +
-            hours(b) +
-            (label === 'Semana'
-              ? ' · ' +
-                (a === b
-                  ? 'Empate'
-                  : a > b
-                    ? 'Você estudou mais'
-                    : name + ' estudou mais')
-              : ''),
+            ' · Semana: ' +
+            hours(who.week) +
+            ' · Sequência: ' +
+            who.streak +
+            ' dias',
         ),
       );
-    host.append(
+    details.append(
       el(
         'p',
-        'Dias consecutivos · Você ' +
-          me.streak +
-          ' · ' +
-          name +
-          ' ' +
-          friend.streak,
+        'Semana · ' +
+          (pair.me.week === pair.friend.week
+            ? 'Empate'
+            : pair.me.week > pair.friend.week
+              ? 'Você estudou mais'
+              : p.username + ' estudou mais'),
       ),
     );
-    if (!total(friend))
-      host.append(
-        el('p', 'Seu amigo ainda não registrou tempo nos últimos 30 dias.'),
-      );
-    const dates = Array.from({ length: 30 }, (_, i) =>
-      new Date(Date.parse(me.end_day + 'T12:00:00Z') - (29 - i) * 86400000)
+    const plot = el('div'),
+      canvas = el('canvas');
+    plot.className = 'comparePlot';
+    plot.append(canvas);
+    details.append(plot);
+    host.append(details);
+    const days = Array.from({ length: 30 }, (_, i) =>
+      new Date(Date.parse(pair.me.end_day + 'T12:00:00Z') - (29 - i) * 86400000)
         .toISOString()
         .slice(0, 10),
     );
-    const plot = el('div');
-    plot.className = 'comparePlot';
-    const canvas = el('canvas');
-    canvas.setAttribute(
-      'aria-label',
-      'Horas estudadas nos últimos trinta dias',
-    );
-    plot.append(canvas);
-    host.append(plot);
-    const detail = el('details');
-    detail.append(el('summary', 'Quem estudou mais em cada dia'));
-    for (const d of dates) {
-      const a = me.days[d] || 0,
-        b = friend.days[d] || 0;
-      detail.append(
+    details.ontoggle = async () => {
+      if (!details.open || chart) return;
+      await import('../vendor/chart.umd.js');
+      if (!canvas.isConnected || token !== generation || chart) return;
+      chart = new globalThis.Chart(canvas, {
+        type: 'line',
+        data: {
+          labels: days.map((d) => d.slice(5)),
+          datasets: [
+            [pair.me, 'Você', '#eac89b'],
+            [pair.friend, p.username, '#74aaff'],
+          ].map(([person, label, borderColor]) => ({
+            label,
+            borderColor,
+            data: days.map((day) => (person.days[day] || 0) / 3600000),
+          })),
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+        },
+      });
+    };
+    for (const day of days) {
+      const x = pair.me.days[day] || 0,
+        y = pair.friend.days[day] || 0;
+      details.append(
         el(
           'p',
-          d.split('-').reverse().join('/') +
+          day.split('-').reverse().join('/') +
             ' · ' +
-            (a === b ? 'Empate' : a > b ? 'Você' : name) +
+            (x === y ? 'Empate' : x > y ? 'Você' : p.username) +
             ' · ' +
-            hours(a) +
+            hours(x) +
             ' / ' +
-            hours(b),
+            hours(y),
         ),
       );
     }
-    host.append(detail);
-    if (Array.isArray(friend.subjects)) {
-      const subjects = el('details');
-      subjects.append(el('summary', 'Tempo por matéria nos últimos 30 dias'));
-      for (const [who, rows] of [
-        ['Você', me.subjects],
-        [name, friend.subjects],
-      ])
-        for (const r of rows || [])
-          subjects.append(el('p', who + ' · ' + r.name + ' · ' + hours(r.ms)));
-      host.append(subjects);
-    }
-    await import('../vendor/chart.umd.js');
-    if (token !== generation || !canvas.isConnected) return;
-    chart = new globalThis.Chart(canvas, {
-      type: 'line',
-      data: {
-        labels: dates.map((d) => d.slice(8) + '/' + d.slice(5, 7)),
-        datasets: [
-          [me, 'Você', '#eac89b'],
-          [friend, name, '#74aaff'],
-        ].map(([p, label, borderColor]) => ({
-          label,
-          borderColor,
-          data: dates.map((d) => (p.days[d] || 0) / 3600000),
-          pointRadius: 1,
-        })),
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: false,
-        scales: {
-          y: { beginAtZero: true, title: { display: true, text: 'Horas' } },
-        },
-      },
-    });
   }
   async function compare(p) {
+    if (!dialog.open) {
+      period = 7;
+      dialog.showModal();
+    }
     chosen = p;
     const token = ++generation;
     clearDetail();
+    $('friendCompare').textContent = 'Consultando comparação…';
     const data = snapshot();
     const pair = navigator.onLine
       ? await rpc('est_compare', { target: p.id })
@@ -278,7 +426,7 @@ export function friendsPage(api, owner) {
     if (token !== generation || !active) return;
     if (navigator.onLine)
       save({ ...data, detail: pair ? { id: p.id, pair } : null });
-    await display(pair, p.display_name || p.username, token);
+    await display(pair, p, token);
   }
   async function refresh() {
     if (!active) return;
@@ -313,10 +461,13 @@ export function friendsPage(api, owner) {
         else {
           chosen = null;
           clearDetail();
+          $('friendCompare').textContent =
+            'Perfil privado ou comparação indisponível.';
         }
       }
     } catch (e) {
       if (active) {
+        if (dialog.open) dialog.close();
         $('friendRows').replaceChildren();
         clearDetail();
         status(errorMessage(e));
@@ -369,10 +520,13 @@ export function friendsPage(api, owner) {
     channel = api
       .channel('estudo:' + owner, { config: { private: true } })
       .on('broadcast', { event: 'refresh' }, invalidate)
-      .subscribe();
+      .subscribe((state) => {
+        if (state === 'SUBSCRIBED') refresh();
+      });
   }
   return (visible) => {
     active = visible;
+    if (!visible && dialog.open) dialog.close();
     ++generation;
     clearInterval(interval);
     clearDetail();
@@ -386,9 +540,7 @@ export function friendsPage(api, owner) {
     if (active) {
       subscribe().catch(() => {});
       refresh();
-      interval = setInterval(() => {
-        if (!document.hidden) refresh();
-      }, 30000);
+      interval = setInterval(updateClocks, 1000);
     }
   };
 }

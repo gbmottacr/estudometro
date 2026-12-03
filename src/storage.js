@@ -1,3 +1,4 @@
+import {pauseAtDeadline} from './study-block.js';
 import {track,replication} from './journal.js';
 import {trimActive} from './long-session.js';
 import {mergeData,validateBackup} from './backup.js';
@@ -171,14 +172,27 @@ function repository(db) {
     },
     saveSetting: (key, value) => put('settings', value, key),
     getActive: () => read('active', 'current'),
-    startSession: (subjectId, start) => changeActive(['active'], (current, active) => {
+    startSession: (subjectId, start, targetDurationMs=null) => changeActive(['active'], (current, active) => {
       if (current) throw new Error('Já existe uma sessão em andamento.');
       const value = draft(subjectId, start);
+      if(targetDurationMs!==null && (!Number.isSafeInteger(targetDurationMs)||targetDurationMs<=0))throw Error('Duração inválida.');
+      value.mode=targetDurationMs===null?'free':'countdown';value.targetDurationMs=targetDurationMs;
       active.add(value, 'current');
       return value;
     }),
+    expireBlock: (id,now)=>changeActive(['active'],(current,store)=>{
+      if(current?.id===id && pauseAtDeadline(current,now)){store.put(current,'current');return true}
+      return false;
+    }),
+    continueFree: (id,now)=>changeActive(['active'],(current,store)=>{
+      requireCurrent(current,id);if(!current.blockDone)return;
+      current.mode='free';current.targetDurationMs=null;current.blockDone=false;
+      current.pauses.at(-1).end=now;current.updatedAt=now;store.put(current,'current');
+    }),
     setPaused: (id, paused, time = Date.now()) => changeActive(['active'], (current, active) => {
       requireCurrent(current, id);
+      if(pauseAtDeadline(current,time)){active.put(current,'current');return current}
+      if(current.blockDone)return current;
       const last = current.pauses.at(-1);
       if ((last?.end === null) === paused) return current;
       if (time < (last?.end ?? last?.start ?? current.start)) throw new Error('Horário inválido.');
@@ -190,6 +204,7 @@ function repository(db) {
     }),
     finishSession: (id, end, focus, note, desired) => changeActive(['active', 'sessions'], (current, active, tx) => {
       requireCurrent(current, id);
+      pauseAtDeadline(current,end);
       const trimmed=desired===undefined?{session:current,end}:trimActive(current,end,desired);
       const session = complete(trimmed.session, trimmed.end, focus, note);
       active.delete('current');

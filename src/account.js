@@ -1,4 +1,5 @@
 import './diagnostics.js';
+import {writePresence} from './presence.js';
 import {saveProfile} from './profile-save.js';
 import { synchronizer } from './sync.js';
 import {
@@ -293,54 +294,35 @@ addEventListener('storage', () => {
     location.replace('./account.html');
 });
 async function leave() {
+  async function hasLocalOnly(){
+    const db=await openStorage(databaseName(user));
+    try{
+      const [pending,rejected,active,snapshot]=await Promise.all([db.replication.pending(),db.replication.rejectedCount(),db.getActive(),db.snapshot()]);
+      return Boolean(active||pending.length||rejected||['subjects','sessions','exams'].some(name=>snapshot[name].some(row=>row.isExample)));
+    }finally{db.close()}
+  }
+  if(navigator.onLine && globalThis.flushAccount && await hasLocalOnly()){
+    try{await globalThis.flushAccount()}catch{/* A fila é conferida abaixo. */}
+  }
   let choice;
-  do {
-    choice = await ask(
-      'Encerrar sessão',
-      'Você pode guardar uma cópia antes de sair.',
-      [
-        ['cancel', 'Cancelar'],
-        ['backup', 'Exportar backup'],
-        ['keep', 'Manter dados neste aparelho'],
-        ['clear', 'Limpar este aparelho'],
-      ],
-    );
-    if (choice === 'backup') await snapshot(user);
-  } while (choice === 'backup');
-  if (!['clear', 'keep'].includes(choice)) return;
-  if (navigator.onLine && globalThis.flushAccount)
-    try {
-      await globalThis.flushAccount();
-    } catch {
-      if (
-        (await ask(
-          'Há alterações pendentes',
-          'Encerrar mesmo assim? A limpeza remove alterações ainda não enviadas.',
-          [
-            ['cancel', 'Voltar'],
-            ['yes', 'Encerrar mesmo assim'],
-          ],
-        )) !== 'yes'
-      )
-        return;
-    }
-  if (
-    !navigator.onLine &&
-    choice === 'clear' &&
-    (await ask(
-      'Limpar sem conexão?',
-      'Alterações que ainda não foram enviadas serão perdidas neste aparelho.',
-      [
-        ['cancel', 'Voltar'],
-        ['clear', 'Limpar mesmo assim'],
-      ],
-    )) !== 'clear'
-  )
-    return;
+  const cleanExit=!await hasLocalOnly();
+  if(cleanExit){
+    choice=await ask('Sair da conta neste aparelho?','Seus dados já estão salvos na nuvem.',[['cancel','Cancelar'],['clear','Sair']]);
+    if(choice!=='clear')return;
+    if(await hasLocalOnly())return leave();
+  }else{
+    do{
+      choice=await ask('Encerrar sessão','Há dados somente neste aparelho. Você pode exportar uma cópia antes de sair.',[['cancel','Cancelar'],['backup','Exportar backup'],['keep','Sair e manter dados'],['clear','Sair e apagar dados locais']]);
+      if(choice==='backup')await snapshot(user);
+    }while(choice==='backup');
+    if(!['clear','keep'].includes(choice))return;
+  }
+  if(navigator.onLine)try{await writePresence(api,user,null)}catch{/* A presença expira no servidor. */}
   const id = user;
   leaving = true;
   await localSignOut(api);
-  if (choice === 'clear') {
+  // Outra aba pode ter gravado enquanto a confirmação ou o logout estava aberto.
+  if (choice === 'clear' && (!cleanExit || !await hasLocalOnly())) {
     await wipe(id);
     localStorage.removeItem(ownerKey);
   }
@@ -405,7 +387,7 @@ try {
     if (location.search === '?logout') {
       screen('profile');
       await leave();
-      await load();
+      if(!leaving)await load();
     } else await load();
   } else screen('gate');
 } catch (e) {

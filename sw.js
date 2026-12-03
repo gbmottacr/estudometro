@@ -4,7 +4,7 @@ import {openStorage} from './src/storage.js';
 const prefix = 'estudometro:' + self.registration.scope + ':';
 const cacheName = prefix + CACHE_VERSION;
 const assets = [
-  "src/profile-header.js","src/friends.js","src/diagnostics.js","src/sync.js","src/journal.js","src/sync-model.js",
+  "src/presence.js","src/study-block.js","src/profile-header.js","src/friends.js","src/diagnostics.js","src/sync.js","src/journal.js","src/sync-model.js",
   "account.html","src/account-state.js","src/account.js","src/profile-save.js","src/boot.js","styles/account.css",
   "src/config.js","vendor/supabase.js","vendor/supabase-LICENSE.txt",
   "src/modal-flow.js",
