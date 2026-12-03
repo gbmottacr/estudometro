@@ -52,15 +52,13 @@ button::after {
 
   .fill {transform-origin:bottom;animation:grow var(--motion-enter) var(--motion-ease) backwards}
   .bar:nth-child(even) .fill {animation-delay:var(--motion-step)}
-  /* Display e overlay mantêm o diálogo na camada superior até o fim do fade. */
   dialog {
     opacity:0; transform:scale(.97);
-    transition:opacity var(--motion-fast) var(--motion-ease), transform var(--motion-fast) var(--motion-ease),
-               display var(--motion-fast) allow-discrete, overlay var(--motion-fast) allow-discrete;
+    transition:opacity var(--motion-fast) var(--motion-ease), transform var(--motion-fast) var(--motion-ease);
   }
   dialog[open] {opacity:1;transform:scale(1)}
   @starting-style { dialog[open] {opacity:0;transform:scale(.97)} }
-  dialog::backdrop {opacity:0;transition:opacity var(--motion-fast) var(--motion-ease), display var(--motion-fast) allow-discrete, overlay var(--motion-fast) allow-discrete}
+  dialog::backdrop {opacity:0;transition:opacity var(--motion-fast) var(--motion-ease)}
   dialog[open]::backdrop {opacity:1}
   @starting-style { dialog[open]::backdrop {opacity:0} }
   dialog.completion[open]::after {
@@ -100,3 +98,9 @@ button::after {
 :is(#list,#historyList section)>article:nth-of-type(4) {--delay:calc(3 * var(--motion-step))}
 :is(#list,#historyList section)>article:nth-of-type(5) {--delay:calc(4 * var(--motion-step))}
 :is(#list,#historyList section)>article:nth-of-type(6) {--delay:calc(5 * var(--motion-step))}
+
+
+dialog:not([open]){display:none!important}
+#message.toast{position:fixed;z-index:8;bottom:20px;left:50%;transform:translateX(-50%);margin:0;padding:10px 18px;background:var(--panel);border:1px solid var(--line);border-radius:12px;pointer-events:none}
+@media(max-width:600px){#message.toast{bottom:80px}}
+

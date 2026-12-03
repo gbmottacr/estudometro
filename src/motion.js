@@ -6,7 +6,7 @@ export async function configureMotion(db) {
   function apply() {
     const automatic = select.value === 'auto';
     const mode = automatic ? (reduced.matches ? 'reduced' : 'full') : select.value;
-    document.documentElement.dataset.motion = mode;
+    if(document.documentElement.dataset.motion!==mode)document.documentElement.dataset.motion=mode;
     document.getElementById('motionStatus').textContent =
       (automatic ? 'Preferência do sistema: ' : 'Modo ativo: ') +
       (mode === 'full' ? 'animações ligadas.' : 'animações reduzidas.');
@@ -18,6 +18,7 @@ export async function configureMotion(db) {
   };
   reduced.addEventListener('change', apply);
   apply();
+  return value=>{select.value=value ?? 'auto';apply();};
 }
 
 export function renderDigits(timer, value) {

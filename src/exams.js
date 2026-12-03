@@ -46,7 +46,7 @@ export function examView({db,modal}){
       if(editable){
         const editBtn=document.createElement('button');editBtn.textContent='Editar';editBtn.onclick=()=>edit(e);
         const remove=document.createElement('button');remove.textContent='Excluir';remove.onclick=()=>{
-          modal('Excluir prova?','<p id="examDeleteName"></p>',()=>db.deleteExam(e.id),'Excluir');
+          modal('Excluir prova?','<p id="examDeleteName"></p>',async()=>{await db.deleteExam(e.id);return ()=>row.remove();},'Excluir','Item excluído');
           $('examDeleteName').textContent=info(e);
         };
         row.append(editBtn,remove);

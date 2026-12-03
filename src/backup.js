@@ -99,7 +99,7 @@ export function setupBackup(db,modal){
       modal('Restaurar backup','<p id="backupTotals"></p><label>Como importar<select name="mode"><option value="merge">Mesclar usando os registros mais recentes</option><option value="replace">Substituir todos os dados</option></select></label><label id="replaceWarning" hidden>Digite SUBSTITUIR para confirmar<input name="confirm" autocomplete="off"></label><button type="button" id="beforeRestore">Exportar dados atuais</button>',async form=>{
         const replace=form.get('mode')==='replace';
         if(replace && form.get('confirm')!=='SUBSTITUIR')throw Error('Digite SUBSTITUIR para confirmar.');
-        await db.restore(data,replace);location.reload();
+        await db.restore(data,replace);
       },'Restaurar');
       $('backupTotals').textContent=data.sessions.length+' sessões · '+data.subjects.length+' matérias · '+data.exams.length+' provas';
       $('form').elements.mode.onchange=e=>{$('replaceWarning').hidden=e.target.value!=='replace';};

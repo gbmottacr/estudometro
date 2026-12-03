@@ -4,6 +4,7 @@ import {openStorage} from './src/storage.js';
 const prefix = 'estudometro:' + self.registration.scope + ':';
 const cacheName = prefix + CACHE_VERSION;
 const assets = [
+  "src/modal-flow.js",
   "src/pwa-update.js",
   "src/avatar.js","assets/avatar/frog-0-base.svg","assets/avatar/frog-1-focused.svg","assets/avatar/frog-2-legend.svg","assets/avatar/frog-3-legend-blue.svg",
   "assets/icon-source.svg","icons/favicon.png","icons/brand-white.png",

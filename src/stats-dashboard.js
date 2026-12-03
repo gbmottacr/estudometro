@@ -16,7 +16,7 @@ function select(label,id,options) {
   for(const [value,text] of options)input.add(new Option(text,value));
   field.append(input);return field;
 }
-export async function statsDashboard(db) {
+export async function statsDashboard(db,onError) {
   const filters=$('statsFilters'),grid=$('statsGrid');
   filters.append(select('Período','statsPeriod',[['1','Hoje'],['7','7 dias'],['30','30 dias'],['month','Mês atual'],['year','Ano atual'],['all','Tudo']]),select('Matéria','statsSubject',[]));
   $('statsPeriod').value='30';
@@ -38,11 +38,11 @@ export async function statsDashboard(db) {
   let source=[],courses=[],names=new Map(),goal=120,firstDay=1,data,shown=false,generation=0;
   const charts=new Map();
   const observer=new IntersectionObserver(entries=>{
-    for(const e of entries) if(e.isIntersecting && shown && data?.total) draw(e.target,generation);
+    for(const e of entries) if(e.isIntersecting && shown && data?.total) draw(e.target,generation).catch(onError);
   });
-  const motion=new MutationObserver(()=>{if(shown)refresh();});
+  const motion=new MutationObserver(()=>{if(shown){try{refresh();}catch(error){onError(error);}}});
   motion.observe(document.documentElement,{attributes:true,attributeFilter:['data-motion']});
-  function stop(){generation++;observer.disconnect();for(const c of charts.values())c.destroy();charts.clear();}
+  function stop(){generation++;observer.disconnect();for(const c of charts.values()){try{if(c.canvas)c.destroy();}catch(error){onError(error);}}charts.clear();}
   function subjectName(id){return id===null?'Outras':names.get(id)?.name ?? 'Matéria excluída';}
   function color(id){return names.get(id)?.color ?? (id===null?'#979d90':palette[1]);}
   function metric(label,value,detail=''){
@@ -127,7 +127,8 @@ export async function statsDashboard(db) {
   return {
     show(value){shown=value;refresh();},
     refresh,
-    update(records,subjects,dailyGoal,weekStart){
+    update(records,subjects,dailyGoal,weekStart,settings){
+      if(settings)for(const [id,fallback] of Object.entries(prefs))$(id).value=settings.get('stats.'+id) ?? fallback;
       source=records;courses=subjects;goal=dailyGoal;firstDay=weekStart;
       names=new Map(courses.map(s=>[s.id,s]));
       const filter=$('statsSubject'),previous=filter.value;

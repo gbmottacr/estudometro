@@ -1,3 +1,4 @@
+import {commitModal,updateViews} from './modal-flow.js';
 import {openStorage} from './storage.js';
 import {subject} from './model.js';
 import {historyView} from './history.js';
@@ -17,7 +18,7 @@ import {setupAvatar} from './avatar.js';
 import {examView} from './exams.js';
 import {examples} from './examples.js';
 const db = await openStorage();
-await configureMotion(db);
+const syncMotion=await configureMotion(db);
 $('versionInfo').textContent = 'Versão ' + CACHE_VERSION;
 setupUpdates({workers:navigator.serviceWorker,banner:$('appUpdate'),button:$('applyUpdate'),page:document,
   version:CACHE_VERSION,reload:()=>location.reload(),unavailable:()=>{$('versionInfo').textContent+=' · Cache offline indisponível';}});
@@ -56,8 +57,8 @@ document.addEventListener('backup-saved',()=>{backupReminder();storageFacts();})
 $('eraseAll').onclick=()=>{
   modal('Apagar todos os dados?','<p>O histórico, as provas, as matérias e os ajustes serão removidos deste navegador.</p><button type="button" id="safetyExport">Exportar backup antes</button><label><input type="checkbox" required> Quero apagar todos os dados locais.</label><label>Para confirmar, digite APAGAR<input required name="phrase" pattern="APAGAR" autocomplete="off"></label>',async data=>{
     if(data.get('phrase')!=='APAGAR')throw Error('Digite APAGAR para confirmar.');
-    await db.clearAll();channel?.postMessage('refresh');location.reload();
-  },'Apagar definitivamente');
+    await db.clearAll();
+  },'Apagar definitivamente','Item excluído');
   $('safetyExport').onclick=()=>exportBackup().catch(e=>{$('formError').textContent=e.message;});
 };
 let longHours=3, warningId=null;
@@ -96,30 +97,63 @@ $('modal').addEventListener('close',()=>setTimeout(pendingFinish,0));
 const avatar=setupAvatar(db,modal);
 const exams = examView({db,modal});
 const history = historyView({db, modal, format, createSubject: () => edit()});
-const stats = await statsDashboard(db);
+const stats = await statsDashboard(db,error=>{console.error('Gráficos de estatísticas',error);toast('Erro ao atualizar a tela');});
 $('weekStart').value = await db.getSetting('firstDay') ?? 1;
 $('weekStart').onchange=()=>change(()=>db.saveSetting('firstDay',Number($('weekStart').value)));
 $('generateExamples').onclick=()=>change(()=>{
   const sample=examples();
   return db.insertExamples(sample.subjects,sample.sessions);
 });
-$('removeExamples').onclick=()=>modal('Remover dados de exemplo?','<p>As sessões marcadas como exemplo serão removidas.</p>',()=>db.removeExamples(),'Remover exemplos');
-async function reload() {
-  [active, subjects, sessions] = await Promise.all([db.getActive(),db.getSubjects(),db.getSessions()]);
-  const [daily,weekly,firstDay,events]=await Promise.all([db.getSetting('dailyMinutes'),db.getSetting('weeklyMinutes'),db.getSetting('firstDay'),db.getExams()]);
-  target=daily ?? 120;weeklyTarget=weekly ?? target*7;
-  $('weekStart').value=firstDay ?? 1;
-  if(!(await db.getSetting('backupSince')) && (sessions.length||subjects.length||events.length||active)){
-    const first=[...sessions,...subjects,...events,active].filter(Boolean).reduce((t,r)=>Math.min(t,r.createdAt),Date.now());
-    await db.saveSetting('backupSince',first);
+$('removeExamples').onclick=()=>modal('Remover dados de exemplo?','<p>As sessões marcadas como exemplo serão removidas.</p>',()=>db.removeExamples(),'Remover exemplos','Item excluído');
+let refreshId=0, toastTimer, submitting=false, successText='';
+function toast(text){
+  const message=$('message');
+  clearTimeout(toastTimer);
+  message.textContent=text;message.classList.add('toast');
+  toastTimer=setTimeout(()=>{message.classList.remove('toast');if(message.textContent===text)message.textContent='';},3500);
+}
+async function reload(){
+  const id=++refreshId;
+  try{
+    const snapshot=await db.snapshot();
+    if(id!==refreshId)return true;
+    ({active,subjects,sessions}=snapshot);
+    const settings=new Map(snapshot.settings),events=snapshot.exams;
+    target=settings.get('dailyMinutes') ?? 120;weeklyTarget=settings.get('weeklyMinutes') ?? target*7;
+    longHours=settings.get('longSessionHours') ?? 3;
+    $('weekStart').value=settings.get('firstDay') ?? 1;
+    selected=settings.get('selected') ?? null;
+    const ok=await updateViews({
+      matérias:renderSubjects,
+      histórico:()=>history.update(sessions,subjects),
+      provas:()=>exams.update(events),
+      resumo:summary,
+      cronômetro:renderTimerControls,
+      avatar:()=>{avatar.configure(settings.get('avatarLimits'));renderTime(Date.now());},
+      estatísticas:()=>stats.update(sessions,subjects,target,Number($('weekStart').value),settings),
+      ajustes:()=>{
+        syncMotion(settings.get('motionMode'));
+        wakeEnabled=settings.get('wakeEnabled') ?? true;wake.firstChild.checked=wakeEnabled;
+        if(document.activeElement!==$('longHours'))$('longHours').value=longHours;
+      },
+      notificações:()=>controls.sync(settings.get('notificationControls')),
+      armazenamento:()=>{if(!$('settings').hidden)return storageFacts();},
+      backup:async()=>{
+        if(!settings.has('backupSince') && (sessions.length||subjects.length||events.length||active)){
+          const first=[...sessions,...subjects,...events,active].filter(Boolean).reduce((t,r)=>Math.min(t,r.createdAt),Date.now());
+          await db.saveSetting('backupSince',first);
+        }
+        await backupReminder();
+      },
+      tela:syncWake
+    });
+    if(!ok)toast('Erro ao atualizar a tela');
+    return ok;
+  }catch(error){
+    console.error('Atualização dos dados locais',error);toast('Erro ao atualizar a tela');return false;
   }
-  await backupReminder();
-  if(!$('settings').hidden)storageFacts();
-  longHours=await db.getSetting('longSessionHours') ?? 3;
-  if(document.activeElement!==$('longHours'))$('longHours').value=longHours;
-  controls.sync(await db.getSetting('notificationControls'));
-  avatar.configure(await db.getSetting('avatarLimits'));
-  exams.update(events);
+}
+function renderTimerControls(){
   const choices = subjects.filter(s => !s.archived || s.id === active?.subjectId);
   selected = active?.subjectId ?? (choices.some(s => s.id === selected) ? selected : choices[0]?.id);
   $('selection').replaceChildren(...choices.map(s => new Option(s.icon + '　' + s.name,s.id)));
@@ -131,9 +165,8 @@ async function reload() {
   $('finish').hidden = !active;
   $('removeExamples').hidden=!sessions.some(s=>s.isExample);
   $('generateExamples').disabled=!$('removeExamples').hidden;
-  stats.update(sessions,subjects,target,Number($('weekStart').value));
   document.getElementById('clockcard').classList.toggle('running',Boolean(active) && !paused());
-  renderSubjects(); history.update(sessions,subjects); summary(); tick(); syncWake();
+
 }
 async function change(action) {
   if (busy) return;
@@ -149,6 +182,9 @@ function tick() {
   controls.tick(now);
   exams.render(now);
   if (startOfDay(now) !== lastDay) { summary(); history.render(); stats.refresh(); backupReminder(); }
+  renderTime(now);
+}
+function renderTime(now){
   const ms = active ? activeIntervals(active, Math.max(now,active.start,active.pauses.at(-1)?.end ?? active.pauses.at(-1)?.start ?? 0)).reduce((sum,[a,b]) => sum+b-a,0) : 0;
   const displayMs=avatar.update(active,ms,paused());
   const sec = Math.floor(displayMs/1000);
@@ -198,26 +234,41 @@ function tab(name) {
 }
 new ResizeObserver(positionIndicator).observe(document.querySelector('nav'));
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));
-function modal(title, html, action, label='Salvar') {
+function modal(title, html, action, label='Salvar', success='') {
   if ($('modal').open) return;
+  successText=success;
   $('modal').classList.remove('completion');
   $('title').textContent=title; $('fields').innerHTML=html; $('submit').textContent=label;
   document.getElementById('formError').textContent=''; submitAction=action; $('modal').showModal();
 }
 $('modal').setAttribute('aria-labelledby','title');
-$('cancel').onclick=()=>$('modal').close();
+$('cancel').onclick=()=>{if(!submitting)$('modal').close();};
+$('modal').addEventListener('cancel',e=>{if(submitting)e.preventDefault();});
 $('form').onsubmit=async e=>{
   e.preventDefault();
-  if(busy)return;
-  const data=new FormData(e.target);
-  await change(async()=>{await submitAction(data);$('modal').close();});
+  if(submitting)return;
+  const data=new FormData(e.target), action=submitAction, success=successText;
+  submitting=true;$('submit').disabled=true;
+  try{
+    const after=await commitModal(()=>action(data),()=>$('modal').close());
+    const sideEffectsOk=await updateViews({
+      conclusão:()=>{if(typeof after==='function')return after();},
+      abas:()=>channel?.postMessage('refresh')
+    });
+    const screenOk=await reload();
+    if(!sideEffectsOk||!screenOk)toast('Erro ao atualizar a tela');
+    else if(success)toast(success);
+  }catch(error){
+    console.error('Gravação do formulário',error);
+    $('formError').textContent=error.message ?? 'Falha ao salvar os dados.';
+  }finally{submitting=false;$('submit').disabled=false;}
 };
 function edit(s) {
   modal(s?'Editar matéria':'Nova matéria','<label>Nome<input required maxlength="80" name="name" autofocus></label><label>Emoji<input required maxlength="24" name="icon"></label><label>Cor<input type="color" name="color"></label>',async data=>{
     const value=subject(data.get('name'),data.get('color'),data.get('icon'));
     if(s) Object.assign(value,{id:s.id,createdAt:s.createdAt,archived:s.archived});
     await db.saveSubject(value);
-    if(!s) {selected=value.id;await db.saveSetting('selected',selected);}
+    if(!s)return ()=>db.saveSetting('selected',value.id);
   });
   const f=$('form').elements; f.name.value=s?.name ?? ''; f.icon.value=s?.icon ?? '📘'; f.color.value=s?.color ?? '#eac89b';
 }
@@ -233,7 +284,7 @@ function renderSubjects() {
     }
     button('Editar',()=>edit(s));
     button(s.archived?'Restaurar':'Arquivar',()=>change(()=>db.saveSubject({...s,archived:!s.archived,updatedAt:Date.now()})),active?.subjectId===s.id);
-    button('Excluir',()=>modal('Excluir matéria?','<p>As sessões anteriores continuarão no histórico.</p>',()=>db.removeSubject(s.id),'Excluir'),active?.subjectId===s.id);
+    button('Excluir',()=>modal('Excluir matéria?','<p>As sessões anteriores continuarão no histórico.</p>',async()=>{await db.removeSubject(s.id);return ()=>row.remove();},'Excluir','Item excluído'),active?.subjectId===s.id);
     $('list').append(row);
   }
 }
@@ -251,7 +302,7 @@ async function finishCurrent(adjust){
   if(active?.id!==id || !paused())return;
   if($('clockcard').classList.contains('full')) await fullscreen();
   modal('Finalizar sessão',(adjust?'<label>Duração ativa corrigida (minutos)<input name="corrected" required type="number" min="0.001" step="any"></label>':'')+'<label>Nota de foco<select required name="focus"><option value="">Escolher nota</option>'+[1,2,3,4,5].map(n=>'<option>'+n+'</option>').join('')+'</select></label><label>Anotação opcional<textarea name="note" rows="3"></textarea></label>',async data=>{
-    const saved=await db.finishSession(id,Date.now(),Number(data.get('focus')),data.get('note'),adjust?Math.round(Number(data.get('corrected'))*60000):undefined);avatar.completed(saved);$('message').textContent='Sessão salva.';
+    const saved=await db.finishSession(id,Date.now(),Number(data.get('focus')),data.get('note'),adjust?Math.round(Number(data.get('corrected'))*60000):undefined);return ()=>{avatar.completed(saved);$('message').textContent='Sessão salva.';};
   },'Salvar sessão');
   if(adjust)$('form').elements.corrected.value=Math.floor(elapsedActive(active,Date.now())/60000);
   const dialog = document.getElementById('modal');

@@ -107,7 +107,7 @@ export function historyView({db, modal, format, createSubject}) {
       actions.className='entryActions';
       const edit=element('button','Editar'), remove=element('button','Excluir');
       edit.onclick=()=>showEditor(s);
-      remove.onclick=()=>modal('Excluir sessão?','<p id="deleteDetails"></p>',()=>db.commitHistory(s.id,s,null),'Excluir sessão');
+      remove.onclick=()=>modal('Excluir sessão?','<p id="deleteDetails"></p>',async()=>{await db.commitHistory(s.id,s,null);return ()=>row.remove();},'Excluir sessão','Item excluído');
       remove.addEventListener('click',()=>{$('deleteDetails').textContent=subjectLabel(s.subjectId)+' · '+shortDate.format(s.start)+' às '+time.format(s.start)+' · '+format(s.duration);});
       actions.append(edit,remove); row.append(actions); group.append(row);
     }
