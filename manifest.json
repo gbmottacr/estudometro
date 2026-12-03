@@ -1,0 +1,39 @@
+{
+  "id": "./",
+  "name": "Estudômetro",
+  "short_name": "Estudômetro",
+  "lang": "pt-BR",
+  "description": "Cronômetro de estudo por matéria, metas e estatísticas offline.",
+  "theme_color": "#211b16",
+  "background_color": "#1f211c",
+  "display": "standalone",
+  "orientation": "any",
+  "start_url": "./",
+  "scope": "./",
+  "icons": [
+    {
+      "src": "./icons/app-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/app-192-maskable.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icons/app-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/app-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

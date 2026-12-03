@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Estudômetro</title><link rel="manifest" href="./manifest.json"><link rel="apple-touch-icon" href="./icons/apple-touch-icon.png"><meta name="theme-color" content="#211b16"><link rel="icon" type="image/png" href="./icons/favicon.png"><link rel="stylesheet" href="./styles/base.css"><link rel="stylesheet" href="./styles/motion.css"></head>
+<body><aside><div class="brand"><img src="./icons/brand-white.png" alt="Estudômetro"></div><nav aria-label="Principal"><button data-tab="timer" aria-current="page"><i>◷</i>Cronômetro</button><button data-tab="subjects"><i>▤</i>Matérias</button><button data-tab="history"><i>◴</i>Histórico</button><button data-tab="stats"><i>▥</i>Estatísticas</button><button data-tab="settings"><i>⚙</i>Ajustes</button></nav><svg class="science molecule" viewBox="0 0 110 54" aria-hidden="true" focusable="false">
+  <path d="m17 26 15-9 15 9v17l-15 8-15-8Zm4 3v11m12 6 10-6m-9-18 9 5m4-1 17-9 14 7m-14-7V6m14 18 15-8"/>
+  <circle cx="64" cy="4" r="2"/><circle cx="96" cy="14" r="3"/><circle cx="79" cy="25" r="2"/>
+</svg><small class="local"><b>●</b> Armazenamento local</small></aside>
+<main><header><div><small class="eyebrow desktopKicker">ESPAÇO DE ESTUDO</small><img class="mobileBrand" src="./icons/wordmark-white.png" alt="Estudômetro"><h1 id="heading">Cronômetro</h1></div><time id="date"></time></header>
+<section id="timer"><button id="nextExam" class="examStrip" title="Próxima prova"></button><div class="grid"><article class="clockcard" id="clockcard"><div class="rings" aria-hidden="true"></div><div class="cardtop"><span class="eyebrow">SESSÃO DE FOCO</span><svg class="science atom" viewBox="0 0 72 56" aria-hidden="true" focusable="false">
+  <g transform="translate(36 28) rotate(-12)">
+    <ellipse rx="28" ry="9"/><ellipse rx="28" ry="9" transform="rotate(60)"/><ellipse rx="28" ry="9" transform="rotate(120)"/>
+    <circle class="particle" r="2.8"/><circle class="particle" cx="28" r="1.8"/>
+  </g>
+</svg><button id="expand" class="icon" aria-label="Alternar tela cheia" title="Tela cheia">⛶</button></div>
+<div class="center"><div class="frog" id="sessionAvatar" role="img" aria-label="Avatar de estudo: Base"><span class="frogAura" aria-hidden="true"></span><span class="frogFlash" aria-hidden="true"></span><span class="frogArt" aria-hidden="true"></span><span class="frogEmbers" aria-hidden="true"><i></i><i></i><i></i></span></div><span id="avatarResult" role="status"></span><span id="state" class="pill">Pronto para iniciar</span><div id="digits" role="timer">00:00:00</div><label class="sr" for="selection">Matéria atual</label><select id="selection"></select></div>
+<div class="controls"><button id="toggle" class="primary">▶　Iniciar sessão</button><button id="finish" hidden>Finalizar</button></div><small class="shortcut"><kbd>Espaço</kbd> iniciar ou pausar</small></article>
+<article class="summary"><svg class="science flask" viewBox="0 0 56 64" aria-hidden="true" focusable="false">
+  <g transform="rotate(9 28 32)">
+    <path d="M22 10h13m-11 0v17L10 51q-2 4 3 4h30q5 0 3-4L32 27V10"/>
+    <path d="M17 39q5-3 11 0t11 0m-7-7h3m-1 5h4"/>
+    <circle cx="24" cy="46" r="2"/><circle cx="32" cy="49" r="1"/><circle cx="28" cy="4" r="1.4"/>
+  </g>
+</svg><div class="eyebrow">HOJE</div><h2>Resumo do dia</h2><div class="total" id="total">0 min</div><small>Tempo de estudo concluído</small>
+<div class="goalrow"><span>Meta diária</span><button id="goal" title="Alterar meta diária"></button></div><div class="goalTrack" id="timerDayBar"><span></span></div><div class="goalrow"><span>Meta semanal</span><button id="weeklyGoal" title="Alterar meta semanal"></button></div><div class="goalTrack" id="timerWeekBar"><span></span></div><div class="metric"><span>Sessões concluídas</span><strong id="count">0</strong></div><div class="metric"><span>Foco médio</span><strong id="focus">—</strong></div></article>
+<article class="activity"><div class="activityhead"><h2>Atividade de estudo</h2><small>Últimos 7 dias</small></div><div id="bars" aria-label="Tempo de estudo por dia"></div></article></div></section>
+<section id="subjects" hidden><div class="activityhead"><h2>Minhas matérias</h2><button id="new" class="primary">＋ Nova matéria</button></div><div id="list"></div></section>
+<section id="history" hidden>
+  <div class="activityhead"><h2>Sessões de estudo</h2><button id="manual" class="primary">＋ Registro manual</button></div>
+  <div class="filters"><label>Matéria<select id="historySubject"></select></label>
+  <label>Período<select id="historyPeriod"><option value="all">Todo o histórico</option><option value="1">Hoje</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="month">Mês atual</option><option value="year">Ano atual</option></select></label>
+  <small id="historyCount" role="status"></small></div><div id="historyList"></div>
+</section><section id="stats" hidden>
+  <div id="statsFilters" class="filters"></div>
+  <div id="statsMetrics" class="statMetrics"></div>
+  <article id="annualActivity"><h2>Atividade nos últimos 12 meses</h2><div class="heatScroll"><div class="heatGrid"></div></div><div class="heatFoot"><output aria-live="polite"></output><small>Menos <i data-level="0"></i><i data-level="1"></i><i data-level="2"></i><i data-level="3"></i><i data-level="4"></i> Mais</small></div></article>
+  <article class="goalsPanel"><h2>Metas globais</h2><div class="goalsGrid"><div><p>Hoje <small id="statsDayLabel"></small></p><div class="goalTrack" id="statsDayBar"><span></span></div></div><div><p>Esta semana <small id="statsWeekLabel"></small></p><div class="goalTrack" id="statsWeekBar"><span></span></div></div></div></article>
+  <p id="statsEmpty">Nenhum tempo de estudo neste filtro. Escolha outro período ou gere dados de exemplo em Ajustes.</p>
+  <div id="statsGrid" class="statsGrid"></div>
+  <small>Os comparativos usam os dias do filtro e os dias equivalentes da semana ou do mês anterior.</small></section><section id="settings" hidden>
+  <article><h2>Configurações</h2>
+    <label class="motionSetting">Animações
+      <select id="motionMode"><option value="auto">Automático</option><option value="full">Ligadas</option><option value="reduced">Reduzidas</option></select>
+    </label>
+    <label class="wake"><input id="notificationControls" type="checkbox"> Controle na barra de notificações</label><small id="notificationStatus" role="status"></small><label class="motionSetting">Avisar após quantas horas de estudo ativo?<input id="longHours" type="number" min="0.1" max="168" step="any" value="3"></label><p id="motionStatus" role="status"></p>
+    <label class="motionSetting">Primeiro dia da semana<select id="weekStart"><option value="0">Domingo</option><option value="1">Segunda-feira</option><option value="2">Terça-feira</option><option value="3">Quarta-feira</option><option value="4">Quinta-feira</option><option value="5">Sexta-feira</option><option value="6">Sábado</option></select></label><div class="exampleActions"><button id="generateExamples">Gerar dados de exemplo</button><button id="removeExamples" hidden>Remover exemplos</button></div><section class="settingsBlock"><h2>Avatar da sessão</h2><p id="avatarLimitsText"></p><button id="avatarSetup">Configurar limites</button></section><section class="settingsBlock"><h2>Metas globais</h2><button id="editGoals">Configurar horas</button><p id="configuredGoals"></p></section><section class="settingsBlock"><h2>Provas e eventos</h2><button id="addExam">＋ Nova prova</button><h3>Próximas</h3><div id="upcomingExams"></div><details><summary>Passadas</summary><div id="pastExams"></div></details></section><section class="settingsBlock"><h2>Backup</h2><label class="wake"><input type="checkbox" id="includeExamples" checked> Incluir dados de exemplo no backup</label><button id="exportJson">Exportar backup JSON</button><label class="motionSetting">Importar backup JSON<input type="file" accept=".json,application/json" id="importJson"></label></section><section class="settingsBlock"><h2>Armazenamento</h2><dl id="storageFacts"></dl><button id="eraseAll">Apagar todos os dados</button></section><p id="versionInfo"></p>
+  </article>
+</section><div id="backupReminder" hidden>Seu histórico está há mais de 7 dias sem backup. <button id="backupShortcut">Exportar backup</button></div><div id="appUpdate" hidden>Nova versão disponível, atualizar? <button id="applyUpdate">Atualizar</button></div><p id="message" role="status"></p></main><dialog id="modal"><form id="form"><h2 id="title"></h2><div id="fields"></div><p id="formError" role="alert"></p><footer><button type="button" id="cancel">Cancelar</button><button class="primary" id="submit">Salvar</button></footer></form></dialog>
+<dialog id="longWarning" aria-labelledby="longTitle"><h2 id="longTitle"></h2><div class="longActions"><button id="continueLong">Continuar estudando</button><button id="finishLong">Finalizar agora</button><button id="adjustLong">Finalizar e ajustar a duração</button></div></dialog><script type="module" src="./src/app.js"></script></body></html>
+
+
+
+
+
+
+
+
+

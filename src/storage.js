@@ -1,0 +1,188 @@
+import {trimActive} from './long-session.js';
+import {mergeData,validateBackup} from './backup.js';
+import {draft, complete} from './model.js';
+
+// Cada função representa uma versão. O upgrade inteiro é transacional.
+const migrations = [
+  db => {
+    for (const name of ['subjects', 'sessions']) db.createObjectStore(name, {keyPath: 'id'});
+    db.createObjectStore('active');
+    db.createObjectStore('settings');
+  },
+  (_, tx) => {
+    const sessions = tx.objectStore('sessions');
+    sessions.createIndex('byStart', 'start');
+    sessions.createIndex('bySubject', 'subjectId');
+  },
+  db => db.createObjectStore('exams', {keyPath:'id'})
+];
+
+export function openStorage(name = 'estudometro') {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(name, migrations.length);
+    request.onupgradeneeded = event => {
+      for (const migrate of migrations.slice(event.oldVersion))
+        migrate(request.result, request.transaction);
+    };
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => db.close();
+      resolve(repository(db));
+    };
+  });
+}
+
+function repository(db) {
+  // Só resolve após o commit. Erros de escrita abortam a transação inteira.
+  function run(stores, mode, work) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(stores, mode);
+      let request;
+      tx.oncomplete = () => resolve(request?.result);
+      tx.onabort = () => reject(tx.error ?? new Error('Transação cancelada.'));
+      try { request = work(tx); }
+      catch (error) { tx.abort(); reject(error); }
+    });
+  }
+  const read = (store, key) => run(store, 'readonly', tx =>
+    key === undefined ? tx.objectStore(store).getAll() : tx.objectStore(store).get(key));
+  const put = (store, value, key) => run(store, 'readwrite', tx => tx.objectStore(store).put(value, key));
+
+  // Ler e alterar sob a mesma trava impede que duas abas finalizem o mesmo registro.
+  function changeActive(stores, transform) {
+    let result, failure;
+    return run(stores, 'readwrite', tx => {
+      const active = tx.objectStore('active');
+      const request = active.get('current');
+      request.onsuccess = () => {
+        try { result = transform(request.result, active, tx); }
+        catch (error) { failure = error; tx.abort(); }
+      };
+    }).then(() => result, error => { throw failure ?? error; });
+  }
+  function databaseSnapshot(replacement,replaceAll=false){
+    const stores=['subjects','sessions','exams','active','settings'];
+    let result,failure;
+    return run(stores,replacement?'readwrite':'readonly',tx=>{
+      const tables=Object.fromEntries(stores.map(name=>[name,tx.objectStore(name)]));
+      const requests=Object.fromEntries(stores.slice(0,3).map(name=>[name,tables[name].getAll()]));
+      const active=tables.active.get('current'),keys=tables.settings.getAllKeys(),values=tables.settings.getAll();
+      values.onsuccess=()=>{
+        try{
+          result=Object.fromEntries(Object.entries(requests).map(([name,r])=>[name,r.result]));
+          result.active=active.result ?? null;
+          result.settings=keys.result.map((key,i)=>[key,values.result[i]]);
+          if(!replacement)return;
+          const data=replaceAll?replacement:mergeData(result,replacement);
+          if(replaceAll)for(const store of Object.values(tables))store.clear();
+          for(const name of ['subjects','sessions','exams'])for(const row of data[name])tables[name].put(row);
+          if(data.active){
+            tables.sessions.delete(data.active.id);
+            tables.active.put(data.active,'current');
+          }else tables.active.delete('current');
+          for(const [key,value] of data.settings)tables.settings.put(value,key);
+        }catch(error){failure=error;tx.abort();}
+      };
+    }).then(()=>result,error=>{throw failure ?? error;});
+  }
+  function requireCurrent(current, id) {
+    if (!current || current.id !== id) throw new Error('A sessão em andamento mudou.');
+  }
+  return {
+    close: () => db.close(),
+    clearAll:()=>run(Array.from(db.objectStoreNames),'readwrite',tx=>{
+      for(const name of db.objectStoreNames)tx.objectStore(name).clear();
+    }),
+    snapshot:()=>databaseSnapshot(),
+    restore:(data,replaceAll)=>databaseSnapshot(validateBackup(data),replaceAll),
+    getExams: () => read('exams'),
+    saveExam: value => put('exams',value),
+    deleteExam: id => run('exams','readwrite',tx=>tx.objectStore('exams').delete(id)),
+    getSessions: () => read('sessions'),
+    insertExamples(subjects,sessions) {
+      return run(['subjects','sessions'],'readwrite',tx=>{
+        const store=tx.objectStore('sessions');
+        const request=store.getAll();
+        request.onsuccess=()=>{
+          if(request.result.some(s=>s.isExample))return;
+          for(const s of subjects)tx.objectStore('subjects').add(s);
+          for(const s of sessions)store.add(s);
+        };
+      });
+    },
+    removeExamples() {
+      return run(['subjects','sessions','active'],'readwrite',tx=>{
+        const records=tx.objectStore('sessions'), subjects=tx.objectStore('subjects');
+        const sessions=records.getAll(), active=tx.objectStore('active').get('current'), courses=subjects.getAll();
+        courses.onsuccess=()=>{
+          const keep=new Set([active.result?.subjectId]);
+          for(const s of sessions.result) {
+            if(s.isExample)records.delete(s.id);
+            else keep.add(s.subjectId);
+          }
+          for(const s of courses.result)if(s.isExample && !keep.has(s.id))subjects.delete(s.id);
+        };
+      });
+    },
+    async commitHistory(id, original, replacement) {
+      let conflict = false;
+      await run('sessions', 'readwrite', tx => {
+        const store = tx.objectStore('sessions');
+        const request = store.get(id);
+        request.onsuccess = () => {
+          // A conferência e a escrita compartilham a trava entre abas.
+          if (JSON.stringify(request.result) !== JSON.stringify(original)) {
+            conflict = true;
+            tx.abort();
+          } else if (replacement) store.put(replacement);
+          else store.delete(id);
+        };
+      }).catch(error => {
+        if (conflict) throw Error('Esta sessão mudou em outra aba. Feche a janela e abra a sessão novamente.');
+        throw error;
+      });
+    },
+    saveSession: value => put('sessions', value),
+    deleteSession: id => run('sessions', 'readwrite', tx => tx.objectStore('sessions').delete(id)),
+    getSubjects: () => read('subjects'),
+    saveSubject: value => put('subjects', value),
+    removeSubject: id => changeActive(['active', 'subjects'], (current, _, tx) => {
+      if (current?.subjectId === id) throw Error('Finalize a sessão antes de excluir a matéria.');
+      tx.objectStore('subjects').delete(id);
+    }),
+    getSetting: key => read('settings', key),
+    saveGoals(daily,weekly){
+      return run('settings','readwrite',tx=>{
+        const store=tx.objectStore('settings');store.put(daily,'dailyMinutes');store.put(weekly,'weeklyMinutes');
+      });
+    },
+    saveSetting: (key, value) => put('settings', value, key),
+    getActive: () => read('active', 'current'),
+    startSession: (subjectId, start) => changeActive(['active'], (current, active) => {
+      if (current) throw new Error('Já existe uma sessão em andamento.');
+      const value = draft(subjectId, start);
+      active.add(value, 'current');
+      return value;
+    }),
+    setPaused: (id, paused, time = Date.now()) => changeActive(['active'], (current, active) => {
+      requireCurrent(current, id);
+      const last = current.pauses.at(-1);
+      if ((last?.end === null) === paused) return current;
+      if (time < (last?.end ?? last?.start ?? current.start)) throw new Error('Horário inválido.');
+      if (paused) current.pauses.push({start: time, end: null});
+      else last.end = time;
+      current.updatedAt = time;
+      active.put(current, 'current');
+      return current;
+    }),
+    finishSession: (id, end, focus, note, desired) => changeActive(['active', 'sessions'], (current, active, tx) => {
+      requireCurrent(current, id);
+      const trimmed=desired===undefined?{session:current,end}:trimActive(current,end,desired);
+      const session = complete(trimmed.session, trimmed.end, focus, note);
+      active.delete('current');
+      tx.objectStore('sessions').add(session);
+      return session;
+    })
+  };
+}
