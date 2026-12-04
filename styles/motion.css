@@ -1,0 +1,106 @@
+:root {
+  --motion-fast: 160ms;
+  --motion-enter: 280ms; --motion-goal: 600ms; --motion-reduced: 120ms;
+  --motion-finish: 300ms;
+  --motion-step: 40ms;
+  --motion-breath: 6s; --motion-breath-ease: ease-in-out;
+  --motion-ease: cubic-bezier(.2,.72,.22,1);
+}
+nav { position:relative; isolation:isolate; }
+nav::before {
+  content:""; position:absolute; inset:0 auto auto 0; z-index:-1;
+  width:var(--indicator-width,100%); height:var(--indicator-height,48px);
+  border-radius:10px; background:var(--accent-soft);
+  transform:translate(var(--indicator-x,0),var(--indicator-y,0));
+}
+nav button[aria-current] { background:transparent; }
+button { position:relative; isolation:isolate; }
+button::after {
+  content:""; position:absolute; inset:0; pointer-events:none;
+  border-radius:inherit; background:currentColor; opacity:0;
+}
+@media (any-hover:hover) {
+  button:not(:disabled):hover::after { opacity:.08; }
+}
+#digits span { display:inline-block; }
+#progress.sr { width:1px; height:1px; margin:0; }
+.goalTrack { height:7px; margin-bottom:22px; border-radius:6px; overflow:hidden; background:var(--line); }
+.goalTrack span { display:block; height:100%; background:var(--sand); transform:scaleX(0); transform-origin:left; }
+@keyframes enter { from {opacity:0;transform:translateY(14px)} to {opacity:1;transform:translateY(0)} }
+@keyframes digit { from {opacity:.45;transform:translateY(.12em)} }
+@keyframes breathe { 0%,100% {opacity:.42} 50% {opacity:1} }
+@keyframes pulse { 50% {transform:scale(1.014)} }
+@keyframes grow { from {transform:scaleY(0)} to {transform:scaleY(1)} }
+@keyframes finish { 0% {opacity:0;transform:scale(.95)} 28%,72% {opacity:1;transform:scale(1)} 100% {opacity:0;transform:scale(1.025)} }
+@keyframes reveal { from {opacity:0;transform:scale(.98)} to {opacity:1;transform:scale(1)} }
+@media all {
+  button, select, input[type=checkbox] {transition:transform var(--motion-fast) var(--motion-ease)}
+  button:not(:disabled):active, select:not(:disabled):active, .wake:active input {transform:scale(.97)}
+  button::after {transition:opacity var(--motion-fast) var(--motion-ease)}
+  nav::before {transition:transform var(--motion-enter) var(--motion-ease)}
+  main>section:not([hidden]) {animation:enter var(--motion-enter) var(--motion-ease)}
+  .grid>article:nth-child(-n+3), .subject:nth-child(-n+6), .entry:nth-of-type(-n+6) {
+    animation:enter var(--motion-enter) var(--motion-ease) var(--delay,0ms) backwards;
+  }
+  :is(.grid,.entryActions,#list,#historyList section)>:nth-child(2) {--delay:var(--motion-step)}
+  :is(.grid,#list,#historyList section)>:nth-child(3) {--delay:calc(2 * var(--motion-step))}
+  :is(#list,#historyList section)>:nth-child(n+4) {--delay:calc(3 * var(--motion-step))}
+  #digits .changed {animation:digit var(--motion-fast) var(--motion-ease)}
+  .running .rings {animation:breathe var(--motion-breath) var(--motion-breath-ease) infinite}
+  .running #toggle {animation:pulse var(--motion-finish) var(--motion-ease)}
+  .goalTrack span {animation:goalGrow var(--motion-goal) var(--motion-ease);transition:transform var(--motion-goal) var(--motion-ease)}
+
+  .fill {transform-origin:bottom;animation:grow var(--motion-enter) var(--motion-ease) backwards}
+  .bar:nth-child(even) .fill {animation-delay:var(--motion-step)}
+  dialog {
+    opacity:0; transform:scale(.97);
+    transition:opacity var(--motion-fast) var(--motion-ease), transform var(--motion-fast) var(--motion-ease);
+  }
+  dialog[open] {opacity:1;transform:scale(1)}
+  @starting-style { dialog[open] {opacity:0;transform:scale(.97)} }
+  dialog::backdrop {opacity:0;transition:opacity var(--motion-fast) var(--motion-ease)}
+  dialog[open]::backdrop {opacity:1}
+  @starting-style { dialog[open]::backdrop {opacity:0} }
+  dialog.completion[open]::after {
+    content:"✓  " attr(data-elapsed); position:absolute; inset:0; display:grid; place-content:center;
+    pointer-events:none; color:var(--sand); font-size:2.4rem; font-weight:600; font-variant-numeric:lining-nums tabular-nums;
+    animation:finish var(--motion-finish) var(--motion-ease) both;
+  }
+  dialog.completion[open] form {animation:reveal var(--motion-fast) var(--motion-ease) var(--motion-finish) backwards}
+}
+:root[data-motion="reduced"] {
+  button:active {transform:none}
+}
+
+
+@keyframes goalGrow { from { transform:scaleX(0) } }
+@keyframes shortFade { from { opacity:.35 } to { opacity:1 } }
+.motionSetting {display:grid;gap:6px;max-width:22rem;margin:22px 0 10px}
+#versionInfo {font-size:.85rem;color:var(--muted);margin-top:22px}
+:root[data-motion="reduced"] {
+  --motion-fast:var(--motion-reduced);
+  --motion-enter:var(--motion-reduced);
+}
+:root[data-motion="reduced"] :is(main>section:not([hidden]),.grid>article:nth-child(-n+3),.subject:nth-child(-n+6),.entry:nth-of-type(-n+6),#digits .changed,.fill,.goalTrack span,.running #toggle,dialog.completion[open] form) {
+  animation:shortFade var(--motion-reduced) ease-out;
+}
+:root[data-motion="reduced"] :is(button,select,input[type=checkbox],.goalTrack span) {transition:opacity var(--motion-reduced) var(--motion-ease)}
+:root[data-motion="reduced"] nav::before {transition:none}
+:root[data-motion="reduced"] :is(button:not(:disabled):active,select:not(:disabled):active,.wake:active input) {transform:none;opacity:.75}
+:root[data-motion="reduced"] .running .rings {animation:none}
+:root[data-motion="reduced"] dialog {transform:none}
+:root[data-motion="reduced"] dialog.completion[open]::after {content:none}
+
+/* Seis entradas escalonadas; listas extensas ficam disponíveis de imediato. */
+:is(#list,#historyList section)>article:nth-of-type(1) {--delay:0ms}
+:is(#list,#historyList section)>article:nth-of-type(2) {--delay:var(--motion-step)}
+:is(#list,#historyList section)>article:nth-of-type(3) {--delay:calc(2 * var(--motion-step))}
+:is(#list,#historyList section)>article:nth-of-type(4) {--delay:calc(3 * var(--motion-step))}
+:is(#list,#historyList section)>article:nth-of-type(5) {--delay:calc(4 * var(--motion-step))}
+:is(#list,#historyList section)>article:nth-of-type(6) {--delay:calc(5 * var(--motion-step))}
+
+
+dialog:not([open]){display:none!important}
+#message.toast{position:fixed;z-index:8;bottom:20px;left:50%;transform:translateX(-50%);margin:0;padding:10px 18px;background:var(--panel);border:1px solid var(--line);border-radius:12px;pointer-events:none}
+@media(max-width:600px){#message.toast{bottom:80px}}
+

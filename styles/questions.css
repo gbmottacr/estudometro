@@ -1,0 +1,31 @@
+.qToolbar,.qActions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.qToolbar label{min-width:0}.qToolbar label select{max-width:100%}
+.qToolbar [aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+#questionRows{display:grid;gap:22px;margin-top:22px;overflow-wrap:anywhere}
+#questionRows article{min-width:0}
+.qHeroes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}
+.qHeroes strong{display:block;font-size:clamp(2rem,4vw,3rem);font-variant-numeric:tabular-nums}
+#questionRows h3{margin:0 0 .4em}
+.qChart{display:flex;overflow:auto;gap:3px;padding:12px 0;align-items:end}
+.qChart button{flex:1 0 38px;padding:3px;min-width:0;background:transparent;border:0;text-align:center}
+.qChart small{font-size:10px}.qPlot{height:88px;border-bottom:1px solid var(--border);display:block;position:relative}
+.qBar{position:absolute;background:var(--accent-soft);border-top:2px solid var(--accent);inset:auto 12% 0}
+.qDot{position:absolute;width:8px;height:8px;left:50%;border-radius:50%;background:var(--text);transform:translate(-50%,50%)}
+#questionRows summary{padding:12px 0;cursor:pointer}#questionRows details label{display:block}
+#questionRows progress{height:8px}
+#questionRows [data-mastery="alto"]{accent-color:#208758}
+#questionRows [data-mastery="médio"]{accent-color:#bd941b}
+#questionRows [data-mastery="baixo"]{accent-color:#c44752}
+.qActions{margin-top:8px}
+#questions article{padding:20px}
+.qAnalytics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+.qBalance{height:12px;border-radius:8px;overflow:hidden;background:var(--surface-2);margin:14px 0}
+.qBalance.hasData{background:var(--danger)}
+.qBalance span{display:block;height:100%;background:var(--success)}
+.qVolume{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 10px;margin-top:12px}
+.qVolume progress{grid-column:1 / -1;margin:0;accent-color:var(--accent)}
+.qVolume span[data-mastery]{border-radius:8px;padding:2px 8px;background:color-mix(in srgb,var(--level) 18%,var(--surface));color:var(--text);border:1px solid var(--level);font-variant-numeric:tabular-nums}
+.qVolume [data-mastery="alto"]{--level:var(--success)}
+.qVolume [data-mastery="médio"]{--level:#ba941a}
+.qVolume [data-mastery="baixo"]{--level:var(--danger)}
+@media(max-width:600px){#questions article{padding:15px}.qAnalytics{grid-template-columns:minmax(0,1fr)}}
