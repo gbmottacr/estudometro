@@ -1,4 +1,5 @@
 import './diagnostics.js';
+import {mascotImage,mascotSelector} from './mascots.js';
 import {writePresence} from './presence.js';
 import {saveProfile} from './profile-save.js';
 import { synchronizer } from './sync.js';
@@ -188,7 +189,14 @@ $('guest').onclick = async () => {
   location.replace('./index.html');
 };
 let pendingPhoto, photoGeneration=0, preparing=false, saving=false, loading=true;
-const fallback='./assets/avatar/frog-0-base.svg';
+let fallback=mascotImage('frog');
+const profileMascots=mascotSelector(value=>{
+  fallback=mascotImage(value);
+  if(!photoURL&&!profile?.avatar_path)$('photo').src=fallback;
+},profileForm,async(id,value)=>{
+  const db=await openStorage(databaseName(id));
+  try{await db.saveSetting('sessionMascot',value)}finally{db.close()}
+});
 const status=text=>{$('profileStatus').textContent=text};
 function setPhoto(blob){
   if(photoURL)URL.revokeObjectURL(photoURL);
@@ -203,6 +211,7 @@ function controls(){
 function render(row){
   if(mode()!==user||cachedUser()!==user||row.id!==user)throw Error('A conta mudou. Entre novamente.');
   profile=row;
+  profileMascots.profile(user,row);
   for(const key of ['username','display_name','bio','profile_visibility','share_level'])
     profileForm.elements[key].value=row[key]??'';
   $('count').textContent=(row.bio||'').length+'/280';

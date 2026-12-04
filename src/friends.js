@@ -1,3 +1,4 @@
+import {mascotImage,resolveMascot} from './mascots.js';
 import { periodMetrics } from './study-block.js';
 import { checked, errorMessage, readOwnProfile } from './account-state.js';
 const $ = (id) => document.getElementById(id);
@@ -106,7 +107,7 @@ export function friendsPage(api, owner, currentLive) {
       img = el('img');
     img.className = 'friendPhoto';
     img.alt = '';
-    img.src = './assets/avatar/frog-0-base.svg';
+    img.src = mascotImage(p.session_mascot,p.mascot_stage);
     const identity = el('div'),
       info = el('div'),
       buttons = el('div');
@@ -212,6 +213,8 @@ export function friendsPage(api, owner, currentLive) {
     const host = $('friendCompare'),
       own = { ...readOwnProfile(owner), ...currentLive() },
       people = el('div');
+    own.session_mascot=resolveMascot(own,localStorage.getItem('estudometro_mascot:'+owner));
+    own.mascot_stage=Number(document.getElementById('sessionAvatar')?.dataset.stage)||0;
     people.className = 'comparePeople';
     for (const [person, fallback] of [
       [own, 'Você'],
@@ -221,7 +224,7 @@ export function friendsPage(api, owner, currentLive) {
         img = el('img');
       img.alt = '';
       img.className = 'friendPhoto';
-      img.src = './assets/avatar/frog-0-base.svg';
+      img.src = mascotImage(person.session_mascot,person.mascot_stage);
       box.append(
         img,
         el('strong', person.display_name || person.username || fallback),

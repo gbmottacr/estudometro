@@ -15,6 +15,7 @@ const settings = [
   'theme',
   'accent',
   'hourFormat',
+  'sessionMascot',
 ];
 const settingId = (k) =>
   '00000000-0000-4000-8000-' +

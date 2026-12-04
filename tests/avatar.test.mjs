@@ -18,7 +18,23 @@ test('Sessão atravessa a meia-noite, pausa e reabre com o mesmo estágio',()=>{
   const restored=JSON.parse(JSON.stringify(s));restored.pauses[0].end=midnight+200*min;
   assert.equal(current(restored,midnight+280*min).stage,2);
   assert.equal(current(null,midnight+281*min).stage,0);
-});import {resolveMascot} from '../src/mascots.js';
+});import {resolveMascot,mascotImage} from '../src/mascots.js';
+test('Lista individual libera os estágios de Senku e mantém Gon legado',()=>{
+  const profile={unlocked_avatars:['senku','gon']};
+  for(let stage=0;stage<4;stage++)assert.equal(mascotImage(resolveMascot(profile,'senku'),stage),'./assets/avatar/senku-'+(stage+1)+'.png');
+  assert.equal(resolveMascot(profile,'gon'),'gon');
+  assert.equal(resolveMascot({can_use_gon:true},'gon'),'gon');
+  for(const row of [{can_use_gon:true},{unlocked_avatars:'senku'},{is_admin:true},null])
+    assert.equal(resolveMascot(row,'senku'),'frog');
+  assert.equal(resolveMascot(profile,'unknown'),'frog');
+});
+test('Estágios recebidos na lista de amigos têm fallback local e a preferência mantém ID estável',async()=>{
+  const {settingKey}=await import('../src/sync-model.js');
+  assert.equal(settingKey('00000000-0000-4000-8000-000000000016'),'sessionMascot');
+  assert.equal(settingKey('00000000-0000-4000-8000-000000000007'),'avatarLimits');
+  assert.equal(mascotImage('senku',99),'./assets/avatar/senku-1.png');
+  assert.equal(mascotImage('desconhecido',0),'./assets/avatar/frog-0-base.svg');
+});
 test('Gon exige permissão individual booleana e seleção explícita',()=>{
   assert.equal(resolveMascot(true,'gon'),'gon');
   for(const admin of [false,null,undefined,'true',1])assert.equal(resolveMascot(admin,'gon'),'frog');

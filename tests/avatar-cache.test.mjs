@@ -25,6 +25,13 @@ test('Avatar e ícones distribuídos estão disponíveis no cache',()=>{
    assert.match(readFileSync(new URL(path,root),'utf8'),/viewBox="0 0 1024 1024"/);
  }
  for(let i=1;i<=4;i++){const file='gon-'+i+'.png';assert.ok(avatar.includes(file));assert.ok(assets.includes('assets/avatar/'+file));assert.equal(readFileSync(new URL('assets/avatar/'+file,root)).toString('ascii',1,4),'PNG');}
+ for(let i=1;i<=4;i++){
+   const path='./assets/avatar/senku-'+i+'.png';
+   assert.ok(assets.includes(path));
+   const png=readFileSync(new URL(path,root));
+   assert.equal(png.toString('ascii',1,4),'PNG');
+   assert.equal(png[25],6,'PNG com transparência RGBA');
+ }
  assert.ok(assets.includes('assets/icon-source.svg'));
  for(const file of ['favicon','brand-white','apple-touch-icon','app-192','app-512','app-192-maskable','app-512-maskable'])assert.ok(assets.includes('icons/'+file+'.png'));
 });

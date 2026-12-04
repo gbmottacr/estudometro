@@ -115,9 +115,9 @@ aside { background-color:var(--surface); }
 
 .frogFlash{position:absolute;inset:0;opacity:0;z-index:-1;background:radial-gradient(closest-side,var(--heat),transparent)}
 
-.frog[data-mascot="gon"] {background:none;box-shadow:none;filter:none}
-.frog[data-mascot="gon"] :is(.frogAura,.frogEmbers,.frogFlash),.frog[data-mascot="gon"]::before,.frog[data-mascot="gon"]::after {display:none}
-.frog[data-mascot="gon"] .frogArt img {object-fit:contain;filter:none;box-shadow:none}
+.frog:is([data-mascot="senku"],[data-mascot="gon"]) {background:none;box-shadow:none;filter:none}
+.frog:is([data-mascot="senku"],[data-mascot="gon"]) :is(.frogAura,.frogEmbers,.frogFlash),.frog:is([data-mascot="senku"],[data-mascot="gon"])::before,.frog:is([data-mascot="senku"],[data-mascot="gon"])::after {display:none}
+.frog:is([data-mascot="senku"],[data-mascot="gon"]) .frogArt img {object-fit:contain;filter:none;box-shadow:none}
 .mascotLocked img {opacity:.55;filter:grayscale(1)}
 
 .circadian{margin:14px 0;min-width:0;grid-column:1/-1}.hourBars,.hourAxis{display:grid;grid-template-columns:repeat(24,minmax(0,1fr))}.hourBars{height:100px;margin-top:12px;border-bottom:1px solid var(--border)}.hourBars button{display:flex;align-items:flex-end;min-width:0;border:0;border-radius:0;background:transparent;padding:0 1px}.hourBars button:nth-child(6n+1){border-left:1px solid var(--border)}.hourBars button span{width:100%;background:var(--accent);border-radius:3px 3px 0 0}.hourAxis,.hourShifts,.circadian output{font-size:.75rem;color:var(--text-muted)}.hourAxis span:nth-child(2){grid-column:7}.hourAxis span:nth-child(3){grid-column:13}.hourAxis span:nth-child(4){grid-column:19}.hourAxis span:last-child{grid-column:24;justify-self:end}.hourShifts{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;margin:6px 0}
@@ -125,3 +125,15 @@ aside { background-color:var(--surface); }
 .questionFields{min-width:0;border:1px solid var(--border);border-radius:10px}.questionFields:not([hidden]){animation:questionsOpen .18s ease-out}
 @keyframes questionsOpen{from{opacity:.25;transform:translateY(-4px)}to{opacity:1;transform:none}}
 [data-motion=reduced] .questionFields:not([hidden]){animation:none}
+
+dialog label.sessionQuestionSwitch{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 12px;border:1px solid var(--border);border-radius:10px;cursor:pointer}
+.sessionQuestionSwitch input[type=checkbox]{appearance:none;position:relative;flex:0 0 42px;width:42px;height:24px;min-height:0;margin:0;padding:0;border:1px solid var(--text-muted);border-radius:20px;background:var(--surface-2);cursor:pointer;transition:background-color 200ms}
+.sessionQuestionSwitch input::before{content:'';position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:var(--text);transition:transform 200ms}
+.sessionQuestionSwitch input:checked{background:var(--accent)}
+.sessionQuestionSwitch input:checked::before{transform:translateX(18px);background:var(--on-accent)}
+.sessionQuestionPanel{--slide:240ms cubic-bezier(.22,1,.36,1);display:grid;grid-template-rows:0fr;visibility:hidden;opacity:0;transform:translateY(-4px);transition:grid-template-rows var(--slide),opacity var(--slide),transform var(--slide),visibility 0s 240ms}
+.sessionQuestionPanel.expanded{grid-template-rows:1fr;visibility:visible;opacity:1;transform:none;transition-delay:0s}
+.sessionQuestionPanel>div{min-height:0;overflow:hidden}
+.sessionQuestionPanel .questionFields:not([hidden]){animation:none}
+[data-motion=reduced] .sessionQuestionPanel{transition:opacity 120ms;transform:none}
+[data-motion=reduced] .sessionQuestionSwitch input::before{transition:none}

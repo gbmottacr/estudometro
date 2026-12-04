@@ -6,10 +6,20 @@ export function questionsView(db,modal){
   function fields(host,session,original){
     const box=el('fieldset'),toggle=el('input');toggle.type='checkbox';
     if(session){
-      const caption=el('label');caption.textContent='Fez questões neste bloco? ';caption.prepend(toggle);host.append(caption);
-      box.disabled=box.hidden=true;toggle.onchange=()=>{box.disabled=box.hidden=!toggle.checked};
-    }
-    host.append(box);box.className='questionFields';
+      const caption=el('label'),panel=el('div'),inner=el('div');
+      caption.className='sessionQuestionSwitch';
+      caption.textContent='Fez questões neste bloco?';
+      caption.append(toggle);
+      panel.className='sessionQuestionPanel';panel.id='sessionQuestionPanel';
+      toggle.setAttribute('aria-controls',panel.id);
+      panel.append(inner);inner.append(box);host.append(caption,panel);
+      toggle.onchange=()=>{
+        box.disabled=panel.inert=!toggle.checked;
+        panel.classList.toggle('expanded',toggle.checked);
+      };
+      toggle.onchange();
+    }else host.append(box);
+    box.className='questionFields';
     function field(text,node){const label=el('label');label.textContent=text;label.append(node);box.append(label);return node}
     const day=session?null:field('Data',el('input'));
     if(day){day.type='date';day.required=true;day.value=day.max=localDay(new Date())}

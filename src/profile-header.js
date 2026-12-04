@@ -6,6 +6,7 @@ import {
   readOwnProfile,
   saveOwnProfile,
 } from './account-state.js';
+import {resolveMascot,mascotImage} from './mascots.js';
 import { diagnose, renderDiagnostics } from './diagnostics.js';
 
 export function setupProfileHeader(owner, api, onProfile) {
@@ -13,7 +14,7 @@ export function setupProfileHeader(owner, api, onProfile) {
     name = document.getElementById('topName'),
     handle = document.getElementById('topHandle'),
     photo = document.getElementById('topPhoto');
-  const fallback = './assets/avatar/frog-0-base.svg';
+
   const current = () =>
     mode() === owner && owner !== guest && cachedUser() === owner;
   function render() {
@@ -30,22 +31,23 @@ export function setupProfileHeader(owner, api, onProfile) {
     );
     photo.src =
       (row?.avatar_path && localStorage.getItem('miniatura:' + owner)) ||
-      fallback;
+      mascotImage(resolveMascot(row,localStorage.getItem('estudometro_mascot:'+owner)));
   }
   render();
   if (owner === guest) return async () => {};
   window.addEventListener('storage', (e) => {
-    if (!e.key || ['perfil:' + owner, 'miniatura:' + owner].includes(e.key))
+    if (!e.key || ['perfil:' + owner, 'miniatura:' + owner,'estudometro_mascot:'+owner].includes(e.key))
       render();
   });
   window.addEventListener('pageshow', render);
+  window.addEventListener('mascot-choice',render);
   return async function syncProfile() {
     if (!current()) return;
     let row;
     try{row = checked(
       await api.from('profiles').select('*').eq('id', owner).single(),
     );}catch(error){
-      if(current()){const previous=readOwnProfile(owner);if(previous)saveOwnProfile(owner,{...previous,can_use_gon:false});render()}
+      if(current()){const previous=readOwnProfile(owner);if(previous)saveOwnProfile(owner,{...previous,can_use_gon:false,unlocked_avatars:[]});render()}
       throw error;
     }
     if (!current()) return;

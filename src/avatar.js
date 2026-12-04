@@ -1,6 +1,6 @@
 import {avatarDefaults,avatarProgress,validAvatarLimits} from './stats.js';
 
-import {mascots,mascotSelector} from './mascots.js';
+import {mascots,mascotSelector,mascotImage} from './mascots.js';
 const labels=['Base','Focado','Lendário','Lendário azul'];
 export function setupAvatar(db,modal){
   const host=document.getElementById('sessionAvatar');
@@ -13,11 +13,11 @@ export function setupAvatar(db,modal){
     images=mascots[value].files.map((file,i)=>{
     const image=document.createElement('img');
     image.alt='';image.draggable=false;
-    const src=new URL('../assets/avatar/'+file,import.meta.url);
+    const src=mascotImage(value,i);
     // Alguns servidores locais entregam SVG como application/octet-stream.
     image.onerror=async()=>{
       image.onerror=null;
-      if(value==='gon'){if(mascot===value && image.isConnected)selector.fallback();return}
+      if(value!=='frog'){if(mascot===value && image.isConnected)selector.fallback();return}
       try{
         const response=await fetch(src);
         if(!response.ok)return;
@@ -25,9 +25,9 @@ export function setupAvatar(db,modal){
         image.onload=()=>URL.revokeObjectURL(url);image.src=url;
       }catch{}
     };
-    image.classList.toggle('visible',i===stage);image.src=src.href;host.querySelector('.frogArt').append(image);return image;
+    image.classList.toggle('visible',i===stage);image.src=src;host.querySelector('.frogArt').append(image);return image;
   });
-  });
+  },null,(_,value)=>db.saveSetting('sessionMascot',value));
   selector.profile(null,null);
   function paint(minutes,still){
     const next=avatarProgress(minutes,limits);
