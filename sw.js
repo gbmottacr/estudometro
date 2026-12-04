@@ -12,6 +12,7 @@ const assets = [
   "src/pwa-update.js",
   "src/mascots.js","assets/avatar/gon-1.png","assets/avatar/gon-2.png","assets/avatar/gon-3.png","assets/avatar/gon-4.png",
   "src/question-dashboard.js","src/question-stats.js","styles/questions.css","src/questions.js","src/question-model.js",
+  "./assets/avatar/senku-1.png","./assets/avatar/senku-2.png","./assets/avatar/senku-3.png","./assets/avatar/senku-4.png",
   "src/avatar.js","assets/avatar/frog-0-base.svg","assets/avatar/frog-1-focused.svg","assets/avatar/frog-2-legend.svg","assets/avatar/frog-3-legend-blue.svg",
   "assets/icon-source.svg","icons/login.svg","icons/favicon.png","icons/brand-white.png",
   "sw.js",
