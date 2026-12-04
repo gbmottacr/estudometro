@@ -23,6 +23,7 @@ export const settingKey = (id) => settings.find((k) => settingId(k) === id);
 export const tables = ['subjects', 'sessions', 'exams', 'user_settings'];
 export function journalEntry(store, key, old, value, now, previous) {
   if (store === 'settings' && (!key || !settings.includes(key))) return;
+  if(value?.is_sample||(!value&&old?.is_sample))return;
   if (value?.isExample || (!value && old?.isExample)) return;
   if (value === undefined && old === undefined) return;
   if (JSON.stringify(old) === JSON.stringify(value)) return;

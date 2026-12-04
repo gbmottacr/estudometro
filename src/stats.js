@@ -19,12 +19,39 @@ function firstDate(period, now, sessions) {
 export function variation(current, previous) {
   return previous ? 100*(current-previous)/previous : current ? null : 0;
 }
+// Os timestamps e a duração do modelo local são expressos em milissegundos.
+export function hourlyDistribution(sessions, from=-Infinity, until=Infinity) {
+  const buckets=Array(24).fill(0);
+  function timestamp(value) {
+    return typeof value==='string'?Date.parse(value):value;
+  }
+  for(const session of sessions){
+    let start=timestamp(session.start ?? session.started_at);
+    let end=timestamp(session.end ?? session.completed_at);
+    if(!Number.isFinite(start))start=end-session.duration;
+    if(!Number.isFinite(end))end=start+session.duration;
+    if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||end<=from||start>=until)continue;
+    for(const [a,b] of activeIntervals({...session,start,end,pauses:session.pauses??[]})){
+      let t=Math.max(a,from);
+      const stop=Math.min(b,until);
+      while(t<stop){
+        const local=new Date(t);
+        const offset=(local.getMinutes()*60+local.getSeconds())*1000+local.getMilliseconds();
+        const next=Math.min(stop,t+HOUR-offset);
+        buckets[local.getHours()]+=next-t;
+        t=next;
+      }
+    }
+  }
+  const max=Math.max(...buckets);
+  return {minutes:buckets.map(ms=>ms/60000),peak:max?buckets.indexOf(max):null};
+}
 export function statistics(sessions,{now,period='30',subjectId='',firstDay=1}) {
   const selected=sessions.filter(s=>!subjectId || s.subjectId===subjectId);
   const today=startOfDay(now), from=firstDate(period,now,selected);
   const week=startOfWeek(now,firstDay), month=monthStart(now);
   const historyFrom=Math.min(shiftDay(from,-6),shiftDay(week,-7),monthStart(now,-1));
-  const days=new Map(), allDays=new Map(), subjects=new Map(), hourly=Array(24).fill(0);
+  const days=new Map(), allDays=new Map(), subjects=new Map();
   let total=0, count=0, longest=0;
   for (const session of selected) {
     if (session.end<historyFrom || session.start>now) continue;
@@ -42,7 +69,6 @@ export function statistics(sessions,{now,period='30',subjectId='',firstDay=1}) {
           if(!days.has(day)) days.set(day,new Map());
           add(days.get(day),session.subjectId,delta);
           add(subjects,session.subjectId,delta);
-          hourly[d.getHours()]+=delta;
           duration+=delta;
         }
         cursor=limit;
@@ -84,9 +110,10 @@ export function statistics(sessions,{now,period='30',subjectId='',firstDay=1}) {
   const elapsed=new Date(now).getDate()-new Date(Math.max(month,from)).getDate()+1;
   const left=new Date(shiftDay(monthStart(now,1),-1)).getDate()-new Date(now).getDate();
   const monthToDate=[...allDays].reduce((sum,[day,value])=>sum+(day>=month?value:0),0);
+  const circadian=hourlyDistribution(selected,from,now);
   return {total,count,longest,average:count?total/count:0,dailyAverage:days.size?total/days.size:0,
     best,streak,record,weekly:compare(week,shiftDay(week,-7)),monthly,
-    forecast:monthToDate+monthly.current/elapsed*left,subjects,hourly,series};
+    forecast:monthToDate+monthly.current/elapsed*left,subjects,circadian,hourly:circadian.minutes.map(value=>value*60000),series};
 }
 export function distribution(values,threshold) {
   const entries=[];let others=0;

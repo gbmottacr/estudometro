@@ -77,28 +77,36 @@ export function checked(result) {
   if (result.error) throw result.error;
   return result.data;
 }
-export async function localSignOut(api) {
+// Safari pode manter chamadas de rede ou locks pendentes enquanto a aba está suspensa.
+export async function withDeadline(task,ms){
+  let timer;
+  try{
+    return await Promise.race([task,new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(Error('Tempo de espera esgotado.')),ms);
+    })]);
+  }finally{clearTimeout(timer)}
+}
+export async function localSignOut(api,timeout=1800) {
   const previous=mode();
   // Revoga a sessão deste aparelho quando possível. O logout local funciona offline.
   try {
-    if (navigator.onLine) await api.auth.signOut({ scope: 'local' });
+    if (navigator.onLine) await withDeadline(api.auth.signOut({ scope: 'local' }),timeout);
   } catch {
     /* Remoção local mesmo com rede instável. */
   } finally {
-    try {
-      const registration = await navigator.serviceWorker?.getRegistration();
-      for (const notification of (await registration?.getNotifications?.({
-        tag: 'estudometro-sessao',
-      })) || [])
-        notification.close();
-    } catch {}
-    sessionStorage.removeItem('estudo-friends:' + mode());
+    // A limpeza das notificações é independente da remoção das credenciais.
+    void (async()=>{
+      const registration=await navigator.serviceWorker?.getRegistration();
+      for(const n of await registration?.getNotifications?.({tag:'estudometro-sessao'})||[])n.close();
+    })().catch(()=>{});
+    localStorage.removeItem(modeKey);
+    localStorage.removeItem(authKey);
+    localStorage.removeItem(authKey+'-user');
+    localStorage.removeItem(authKey+'-code-verifier');
+    sessionStorage.removeItem('estudo-friends:' + previous);
     forgetOwnProfile(previous);
     sessionStorage.removeItem('estudo-diagnostics:'+previous);
     sessionStorage.removeItem('estudo-diagnostics');
-    api.auth.stopAutoRefresh();
-    localStorage.removeItem(authKey);
-    localStorage.removeItem(authKey + '-code-verifier');
-    localStorage.removeItem(modeKey);
+    try{Promise.resolve(api.auth.stopAutoRefresh()).catch(()=>{})}catch{}
   }
 }

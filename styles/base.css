@@ -119,3 +119,9 @@ aside { background-color:var(--surface); }
 .frog[data-mascot="gon"] :is(.frogAura,.frogEmbers,.frogFlash),.frog[data-mascot="gon"]::before,.frog[data-mascot="gon"]::after {display:none}
 .frog[data-mascot="gon"] .frogArt img {object-fit:contain;filter:none;box-shadow:none}
 .mascotLocked img {opacity:.55;filter:grayscale(1)}
+
+.circadian{margin:14px 0;min-width:0;grid-column:1/-1}.hourBars,.hourAxis{display:grid;grid-template-columns:repeat(24,minmax(0,1fr))}.hourBars{height:100px;margin-top:12px;border-bottom:1px solid var(--border)}.hourBars button{display:flex;align-items:flex-end;min-width:0;border:0;border-radius:0;background:transparent;padding:0 1px}.hourBars button:nth-child(6n+1){border-left:1px solid var(--border)}.hourBars button span{width:100%;background:var(--accent);border-radius:3px 3px 0 0}.hourAxis,.hourShifts,.circadian output{font-size:.75rem;color:var(--text-muted)}.hourAxis span:nth-child(2){grid-column:7}.hourAxis span:nth-child(3){grid-column:13}.hourAxis span:nth-child(4){grid-column:19}.hourAxis span:last-child{grid-column:24;justify-self:end}.hourShifts{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;margin:6px 0}
+
+.questionFields{min-width:0;border:1px solid var(--border);border-radius:10px}.questionFields:not([hidden]){animation:questionsOpen .18s ease-out}
+@keyframes questionsOpen{from{opacity:.25;transform:translateY(-4px)}to{opacity:1;transform:none}}
+[data-motion=reduced] .questionFields:not([hidden]){animation:none}

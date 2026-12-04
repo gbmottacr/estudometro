@@ -1,6 +1,8 @@
 body[hidden] {
   display: none !important;
 }
+#exitLink,#logout{min-height:44px;cursor:pointer;scroll-margin-bottom:calc(92px + env(safe-area-inset-bottom))}
+.accountPage #profile{margin-bottom:calc(20px + env(safe-area-inset-bottom))}
 #diagnosticList {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

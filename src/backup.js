@@ -1,3 +1,4 @@
+import {validateQuestion} from './question-model.js';
 import {validAvatarLimits} from './stats.js';
 import {validExam} from './exams.js';
 const string=v=>typeof v==='string';
@@ -40,6 +41,10 @@ export function validateBackup(b){
   }
   if(b.active!==null && (!b.active||!string(b.active.id)||!time(b.active.createdAt)||!time(b.active.updatedAt)||!validSession(b.active,true)||b.sessions.some(s=>s.id===b.active.id)))fail();
   if(!Array.isArray(b.settings)||!b.settings.every(s=>Array.isArray(s)&&s.length===2&&string(s[0])&&validSetting(s))||new Set(b.settings.map(s=>s[0])).size!==b.settings.length)fail();
+  if(b.question_logs!==undefined){
+    if(!Array.isArray(b.question_logs)||new Set(b.question_logs.map(q=>q?.id)).size!==b.question_logs.length)fail();
+    b.question_logs.forEach(validateQuestion);
+  }
   return b;
 }
 export function backupDocument(data,now,includeExamples=true){
@@ -47,6 +52,8 @@ export function backupDocument(data,now,includeExamples=true){
     const sessions=data.sessions.filter(s=>!s.isExample),exams=data.exams.filter(e=>!e.isExample);
     const active=data.active?.isExample?null:data.active;
     const used=new Set([...sessions,...exams,active].filter(Boolean).map(s=>s.subjectId));
+    for(const q of data.question_logs??[])if(!q.is_sample)used.add(q.subject_id);
+    if(data.question_logs)data={...data,question_logs:data.question_logs.filter(q=>!q.is_sample)};
     data={...data,sessions,exams,active,subjects:data.subjects.filter(s=>!s.isExample||used.has(s.id))};
   }
   return {app:'Estudômetro',version:1,exportedAt:now,...data};}
@@ -59,6 +66,11 @@ export function mergeData(local,incoming){
       if(!existing||row.updatedAt>existing.updatedAt)byId.set(row.id,row);
     }
     result[key]=[...byId.values()];
+  }
+  if(local.question_logs||incoming.question_logs){
+    const rows=new Map((local.question_logs??[]).map(q=>[q.id,q]));
+    for(const q of incoming.question_logs??[])if(!rows.has(q.id)||Date.parse(q.updated_at)>Date.parse(rows.get(q.id).updated_at))rows.set(q.id,q);
+    result.question_logs=[...rows.values()];
   }
   const settings=new Map(incoming.settings);
   for(const [key,value] of local.settings)settings.set(key,value);

@@ -26,15 +26,27 @@ export function synchronizer(
     const valid = () => {
       if (stopped || mode() !== owner) throw Error('Conta alterada.');
     };
+    let questionError;
     let sent = false,
       changed = false;
     while (true) {
       valid();
-      const batch = await repo.pending();
+      const batch = (await repo.pending()).filter(e=>!questionError||e.table!=='question_logs');
       if (!batch.length) break;
       report('Pendente · enviando alterações');
       for (const entry of batch) {
         valid();
+        if(entry.table==='question_logs'){
+          if(questionError)continue;
+          const table=api.from('question_logs');
+          let response;
+          if(entry.payload){
+            const {synced,is_sample,...record}=entry.payload;
+            response=await table.upsert({...record,user_id:owner},{onConflict:'id'});
+          }else response=await table.delete().eq('user_id',owner).eq('id',entry.id);
+          if(response.error){questionError=response.error;continue}
+          await repo.ack(entry);sent=true;continue;
+        }
         const response = await api
           .from(entry.table)
           .upsert(wire(owner, entry), { onConflict: 'user_id,id' });
@@ -70,6 +82,17 @@ export function synchronizer(
       }
     }
     valid();
+    if(!questionError){
+      const rows=[];let after;
+      while(true){
+        valid();let query=api.from('question_logs').select('*').eq('user_id',owner).order('id').limit(200);
+        if(after)query=query.gt('id',after);
+        const result=await query;if(result.error){questionError=result.error;break}
+        rows.push(...result.data);if(result.data.length<200)break;after=rows.at(-1).id;
+      }
+      if(!questionError){valid();await repo.applyQuestions(rows);changed=true}
+    }
+    if(questionError){if(sent||changed)await refresh();throw questionError}
     if ((await repo.pending()).length) return transfer();
     if (changed || sent) await refresh();
     const rejected = await repo.rejectedCount();

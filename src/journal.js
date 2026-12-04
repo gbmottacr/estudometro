@@ -32,7 +32,7 @@ export function track(tx) {
     abort: () => tx.abort(),
     objectStore(name) {
       const store = tx.objectStore(name);
-      if (!['settings', 'subjects', 'sessions', 'exams'].includes(name))
+      if (!['settings', 'subjects', 'sessions', 'exams','question_logs'].includes(name))
         return store;
       return new Proxy(store, {
         get(obj, prop) {
@@ -66,8 +66,18 @@ export function replication(raw) {
   return {
     pending: () =>
       raw('journal', 'readonly', (tx) =>
-        tx.objectStore('journal').index('dirty').getAll(1, 100),
-      ),
+        tx.objectStore('journal').index('dirty').getAll(1),
+      ).then(rows=>rows.sort((a,b)=>Number(a.table==='question_logs')-Number(b.table==='question_logs')).slice(0,100)),
+    applyQuestions: rows=>raw(['question_logs','journal'],'readwrite',tx=>{
+      const store=tx.objectStore('question_logs'), log=tx.objectStore('journal');
+      const remote=new Map(rows.map(q=>[q.id,{...q,is_sample:false,synced:true}]));
+      const local=store.getAll(),entries=log.getAll();
+      entries.onsuccess=()=>{
+        const dirty=new Set(entries.result.filter(e=>e.table==='question_logs'&&e.dirty).map(e=>e.id));
+        for(const q of local.result)if(!q.is_sample&&!dirty.has(q.id)&&!remote.has(q.id))store.delete(q.id);
+        for(const q of remote.values())if(!dirty.has(q.id))store.put(q);
+      };
+    }),
     rejectedCount: () =>
       raw('journal', 'readonly', (tx) =>
         tx.objectStore('journal').index('dirty').count(2),
@@ -86,10 +96,11 @@ export function replication(raw) {
         tx.objectStore('syncMeta').get(table),
       ),
     ack: (sent) =>
-      raw('journal', 'readwrite', (tx) => {
+      raw(sent.table==='question_logs'?['journal','question_logs']:'journal', 'readwrite', (tx) => {
         const log = tx.objectStore('journal'),
           r = log.get([sent.table, sent.id]);
         r.onsuccess = () => {
+          if(sent.table==='question_logs'&&sent.payload&&r.result?.updated===sent.updated)tx.objectStore('question_logs').put({...sent.payload,synced:true});
           if (r.result) log.put(pendingAfterAck(r.result, sent));
         };
       }),

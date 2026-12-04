@@ -16,6 +16,21 @@ function memory() {
     removeItem: (k) => values.delete(k),
   };
 }
+test('Logout local limpa credenciais mesmo quando a rede e o service worker ficam pendentes',async t=>{
+  const storage=memory(),never=new Promise(()=>{});
+  for(const [key,value] of Object.entries({
+    localStorage:storage,sessionStorage:memory(),navigator:{onLine:true,serviceWorker:{getRegistration:()=>never}}
+  })){
+    const descriptor=Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{value,configurable:true});
+    t.after(()=>descriptor?Object.defineProperty(globalThis,key,descriptor):delete globalThis[key]);
+  }
+  storage.setItem(modeKey,'a');storage.setItem('estudometro-auth','token');
+  let scope,stopped=false;
+  await localSignOut({auth:{signOut:options=>{scope=options.scope;return never},stopAutoRefresh:()=>{stopped=true}}},5);
+  assert.equal(scope,'local');assert.ok(stopped);
+  assert.equal(storage.getItem(modeKey),null);assert.equal(storage.getItem('estudometro-auth'),null);
+});
 function documentFixture() {
   const nodes = new Map();
   function createElement() {

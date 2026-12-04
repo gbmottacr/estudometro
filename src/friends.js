@@ -258,6 +258,31 @@ export function friendsPage(api, owner, currentLive) {
     tabs.className = 'periodTabs';
     metrics.className = 'compareMetrics';
     host.append(tabs, metrics);
+    async function drawQuestions(section,days){
+      section.append(el('h3','Questões'));
+      const message=el('p',navigator.onLine?'Consultando questões…':'Conecte-se para comparar questões.');
+      section.append(message);
+      if(!navigator.onLine)return;
+      try{
+        const data=await rpc('get_friend_question_stats',{target:p.id,period_days:days});
+        if(!section.isConnected||token!==generation)return;
+        if(!data){message.textContent='Comparação indisponível pelas configurações de privacidade.';return}
+        message.remove();
+        const cols=el('div');cols.className='metricSides';
+        for(const [side,label] of [[data.me,'Você'],[data.friend,p.display_name||p.username]]){
+          const col=el('div');col.append(el('h4',label),el('strong',side.total+' questões feitas'));
+          const rate=(correct,total)=>total?(100*correct/total).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—';
+          col.append(el('p','Taxa de acerto: '+rate(side.correct,side.total)));
+          if(p.share_level==='subjects'&&Array.isArray(side.subjects)){
+            for(const row of side.subjects)col.append(el('p',row.name+' · '+row.total+' feitas · '+rate(row.correct,row.total)));
+          }
+          cols.append(col);
+        }
+        section.append(cols);
+      }catch{
+        if(section.isConnected)message.textContent='Não foi possível consultar as questões neste momento.';
+      }
+    }
     function draw() {
       metrics.replaceChildren();
       for (const tab of tabs.children)
@@ -314,6 +339,7 @@ export function friendsPage(api, owner, currentLive) {
         metrics.append(el('h3', 'Por matéria'), cols);
       } else
         metrics.append(el('p', 'Este amigo compartilha apenas o tempo total.'));
+      const section=el('article');metrics.append(section);void drawQuestions(section,period);
     }
     for (const [days, label] of [
       [1, 'Hoje'],

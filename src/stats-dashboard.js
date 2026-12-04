@@ -56,9 +56,23 @@ export async function statsDashboard(db,onError) {
     const delta=c.change===null?'Sem base anterior':(c.change>0?'+':'')+number.format(c.change)+'%';
     metric(label,delta,hours(c.current)+' agora · '+hours(c.previous)+' antes');
   }
+  function renderHours({minutes,peak}){
+    const label=h=>String(h%24).padStart(2,'0')+'h';
+    $('hourPeak').textContent='Pico de foco: '+(peak===null?'—':label(peak)+'–'+label(peak+1));
+    $('hourDetail').textContent=peak===null?'Nenhum estudo neste período.':'Selecione uma hora para ver os minutos.';
+    const max=Math.max(...minutes);
+    $('hourBars').replaceChildren(...minutes.map((value,h)=>{
+      const button=document.createElement('button'),fill=document.createElement('span');
+      button.type='button';button.title=label(h)+' · '+number.format(value)+' min';
+      button.setAttribute('aria-label',button.title);
+      button.onclick=button.onfocus=button.onmouseenter=()=>{$('hourDetail').textContent=button.title};
+      fill.style.height=(max?100*value/max:0)+'%';button.append(fill);return button;
+    }));
+  }
   function refresh(){
     stop();if(!shown)return;
     data=statistics(source,{now:Date.now(),period:$('statsPeriod').value,subjectId:$('statsSubject').value,firstDay});
+    renderHours(data.circadian);
     renderHeatmap($('annualActivity'),source,$('statsSubject').value,firstDay,Date.now());
     $('statsMetrics').replaceChildren();
     metric('Total de estudo',hours(data.total));metric('Média por dia estudado',hours(data.dailyAverage));

@@ -1,6 +1,8 @@
 import {commitModal,updateViews} from './modal-flow.js';
 import {openStorage} from './storage.js';
 import {subject} from './model.js';
+import {showLatestQuestionDays} from './question-dashboard.js';
+import {questionsView} from './questions.js';
 import {historyView} from './history.js';
 import {dailySummary} from './history-model.js';
 import {activeIntervals, startOfDay} from './dates.js';
@@ -25,7 +27,7 @@ import {presencePublisher,livePayload} from './presence.js';
 import {synchronizer} from './sync.js';
 import {mode,databaseName,guest,client} from './account-state.js';
 const db = await openStorage(databaseName(mode()));
-if(mode()!==guest){$('accountLink').textContent='Meu perfil';$('exitLink').href='./account.html?logout';$('exitLink').hidden=false}
+if(mode()!==guest){$('accountLink').textContent='Meu perfil';$('exitLink').onclick=()=>location.assign('./account.html?logout');$('exitLink').hidden=false}
 
 let storedTheme;
 try{storedTheme=localStorage.getItem('estudometro_theme')}catch{}
@@ -72,7 +74,7 @@ async function storageFacts(){
 }
 document.addEventListener('backup-saved',()=>{backupReminder();storageFacts();});
 $('eraseAll').onclick=()=>{
-  modal('Apagar todos os dados?','<p>O histórico, as provas, as matérias e os ajustes serão apagados. Com uma conta conectada, essa exclusão também será sincronizada com os outros aparelhos.</p><button type="button" id="safetyExport">Exportar backup antes</button><label><input type="checkbox" required> Quero apagar os dados de estudo.</label><label>Para confirmar, digite APAGAR<input required name="phrase" pattern="APAGAR" autocomplete="off"></label>',async data=>{
+  modal('Apagar todos os dados?','<p>O histórico, os registros de questões, as provas, as matérias e os ajustes serão apagados. Com uma conta conectada, essa exclusão também será sincronizada com os outros aparelhos.</p><button type="button" id="safetyExport">Exportar backup antes</button><label><input type="checkbox" required> Quero apagar os dados de estudo.</label><label>Para confirmar, digite APAGAR<input required name="phrase" pattern="APAGAR" autocomplete="off"></label>',async data=>{
     if(data.get('phrase')!=='APAGAR')throw Error('Digite APAGAR para confirmar.');
     await db.clearAll();
   },'Apagar definitivamente','Item excluído');
@@ -113,6 +115,8 @@ navigator.serviceWorker?.addEventListener('message',e=>{
 $('modal').addEventListener('close',()=>setTimeout(pendingFinish,0));
 const avatar=setupAvatar(db,modal);
 const exams = examView({db,modal});
+const questions=questionsView(db,modal);
+let hasSampleQuestions=false;
 const history = historyView({db, modal, format, createSubject: () => edit()});
 const stats = await statsDashboard(db,error=>{console.error('Gráficos de estatísticas',error);toast('Erro ao atualizar a tela');});
 $('weekStart').value = await db.getSetting('firstDay') ?? 1;
@@ -121,7 +125,7 @@ $('generateExamples').onclick=()=>change(()=>{
   const sample=examples();
   return db.insertExamples(sample.subjects,sample.sessions);
 });
-$('removeExamples').onclick=()=>modal('Remover dados de exemplo?','<p>As sessões marcadas como exemplo serão removidas.</p>',()=>db.removeExamples(),'Remover exemplos','Item excluído');
+$('removeExamples').onclick=()=>modal('Remover dados de exemplo?','<p>As sessões e os registros de questões marcados como exemplo serão removidos.</p>',()=>db.removeExamples(),'Remover exemplos','Item excluído');
 let refreshId=0, toastTimer, submitting=false, successText='';
 window.addEventListener('study-action-error',()=>toast('Algo deu errado, tente novamente'));
 function toast(text){
@@ -140,6 +144,7 @@ async function reload(){
       signalBlock();return reload();
     }
     publishPresence(active,subjects);
+    questions.update(snapshot.question_logs,subjects,new Map(snapshot.settings).get('firstDay')??1);hasSampleQuestions=snapshot.question_logs.some(q=>q.is_sample);
     const settings=new Map(snapshot.settings),events=snapshot.exams;
     target=settings.get('dailyMinutes') ?? 120;weeklyTarget=settings.get('weeklyMinutes') ?? target*7;
     longHours=settings.get('longSessionHours') ?? 3;
@@ -203,7 +208,7 @@ function renderTimerControls(){
   $('state').textContent = !active ? 'Pronto para iniciar' : paused() ? 'Sessão pausada' : 'Em estudo';
   $('toggle').textContent = active ? paused() ? '▶　Retomar' : 'Ⅱ　Pausar' : selected ? '▶　Iniciar sessão' : '＋　Criar matéria';
   $('finish').hidden = !active||!!active.blockDone;
-  $('removeExamples').hidden=!sessions.some(s=>s.isExample);
+  $('removeExamples').hidden=!hasSampleQuestions&&!sessions.some(s=>s.isExample);
   $('generateExamples').disabled=!$('removeExamples').hidden;
   document.getElementById('clockcard').classList.toggle('running',Boolean(active) && !paused());
 
@@ -279,8 +284,9 @@ function tab(name) {
     const current = btn.dataset.tab === name;
     if(current) btn.setAttribute('aria-current','page'); else btn.removeAttribute('aria-current');
     $(btn.dataset.tab).hidden=!current;
-    if(current) $('heading').textContent=btn.querySelector('[data-short-label]').textContent;
+    if(current) $('heading').textContent=btn.getAttribute('aria-label')||btn.querySelector('[data-short-label]').textContent;
   }
+  if(name==='questions')showLatestQuestionDays();
   positionIndicator();
   stats.show(name==='stats');showFriends(name==='friends');
   if(name==='settings')storageFacts();
@@ -358,9 +364,11 @@ async function finishCurrent(adjust){
   if(!paused()) await change(()=>db.setPaused(id,true));
   if(active?.id!==id || !paused())return;
   if($('clockcard').classList.contains('full')) await fullscreen();
+  let readQuestions;
   modal('Finalizar sessão',(adjust?'<label>Duração ativa corrigida (minutos)<input name="corrected" required type="number" min="0.001" step="any"></label>':'')+'<label>Nota de foco<select required name="focus"><option value="">Escolher nota</option>'+[1,2,3,4,5].map(n=>'<option>'+n+'</option>').join('')+'</select></label><label>Anotação opcional<textarea maxlength="500" name="note" rows="3"></textarea></label>',async data=>{
-    const saved=await db.finishSession(id,Date.now(),Number(data.get('focus')),data.get('note'),adjust?Math.round(Number(data.get('corrected'))*60000):undefined);return ()=>{avatar.completed(saved);$('message').textContent='Sessão salva.';};
+    const saved=await db.finishSession(id,Date.now(),Number(data.get('focus')),data.get('note'),adjust?Math.round(Number(data.get('corrected'))*60000):undefined,readQuestions());return ()=>{avatar.completed(saved);$('message').textContent='Sessão salva.';};
   },'Salvar sessão');
+  readQuestions=questions.fields($('fields'),active);
   if(adjust)$('form').elements.corrected.value=Math.floor(elapsedActive(active,Date.now())/60000);
   const dialog = document.getElementById('modal');
   const elapsed=Math.floor(elapsedActive(active,Date.now())/1000);

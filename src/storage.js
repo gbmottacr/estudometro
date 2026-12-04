@@ -1,3 +1,4 @@
+import {questionRecord,validateQuestion} from './question-model.js';
 import {pauseAtDeadline} from './study-block.js';
 import {track,replication} from './journal.js';
 import {trimActive} from './long-session.js';
@@ -17,7 +18,8 @@ const migrations = [
     sessions.createIndex('bySubject', 'subjectId');
   },
   db => db.createObjectStore('exams', {keyPath:'id'}),
-  db=>{db.createObjectStore('journal',{keyPath:['table','id']}).createIndex('dirty','dirty');db.createObjectStore('syncMeta')}
+  db=>{db.createObjectStore('journal',{keyPath:['table','id']}).createIndex('dirty','dirty');db.createObjectStore('syncMeta')},
+  db=>db.createObjectStore('question_logs',{keyPath:'id'})
 ];
 
 export function openStorage(name = 'estudometro') {
@@ -39,6 +41,7 @@ export function openStorage(name = 'estudometro') {
 }
 
 function repository(db) {
+  const owner=db.name.startsWith('estudometro-account-')?db.name.slice('estudometro-account-'.length):null;
   // Só resolve após o commit. Erros de escrita abortam a transação inteira.
   function raw(stores, mode, work) {
     return new Promise((resolve, reject) => {
@@ -53,7 +56,7 @@ function repository(db) {
   }
   function run(stores,mode,work){
     const names=[].concat(stores);
-    if(!db.name.startsWith('estudometro-account-')||mode!=='readwrite'||!names.some(n=>['subjects','sessions','settings','exams'].includes(n)))return raw(stores,mode,work);
+    if(!db.name.startsWith('estudometro-account-')||mode!=='readwrite'||!names.some(n=>['subjects','sessions','settings','question_logs','exams'].includes(n)))return raw(stores,mode,work);
     return raw([...new Set([...names,'journal'])],mode,tx=>work(track(tx))).then(result=>{globalThis.dispatchEvent(new Event('local-write'));return result});
   }
   const read = (store, key) => run(store, 'readonly', tx =>
@@ -73,11 +76,11 @@ function repository(db) {
     }).then(() => result, error => { throw failure ?? error; });
   }
   function databaseSnapshot(replacement,replaceAll=false){
-    const stores=['subjects','sessions','exams','active','settings'];
+    const stores=['subjects','sessions','exams','question_logs','active','settings'];
     let result,failure;
     return run(stores,replacement?'readwrite':'readonly',tx=>{
       const tables=Object.fromEntries(stores.map(name=>[name,tx.objectStore(name)]));
-      const requests=Object.fromEntries(stores.slice(0,3).map(name=>[name,tables[name].getAll()]));
+      const requests=Object.fromEntries(stores.slice(0,4).map(name=>[name,tables[name].getAll()]));
       const active=tables.active.get('current'),keys=tables.settings.getAllKeys(),values=tables.settings.getAll();
       values.onsuccess=()=>{
         try{
@@ -92,6 +95,7 @@ function repository(db) {
             tables.sessions.delete(data.active.id);
             tables.active.put(data.active,'current');
           }else tables.active.delete('current');
+          for(const q of data.question_logs??[])tables.question_logs.put({...q,user_id:owner,synced:false});
           for(const [key,value] of data.settings)tables.settings.put(value,key);
         }catch(error){failure=error;tx.abort();}
       };
@@ -104,32 +108,46 @@ function repository(db) {
     replication:replication(raw),
     name:db.name,
     close: () => db.close(),
-    clearAll:()=>run(['subjects','sessions','settings','exams','active'],'readwrite',tx=>{
-      for(const name of ['subjects','sessions','settings','exams','active'])tx.objectStore(name).clear();
+    clearAll:()=>run(['subjects','sessions','settings','question_logs','exams','active'],'readwrite',tx=>{
+      for(const name of ['subjects','sessions','settings','question_logs','exams','active'])tx.objectStore(name).clear();
     }),
     snapshot:()=>databaseSnapshot(),
     restore:(data,replaceAll)=>databaseSnapshot(validateBackup(data),replaceAll),
+    saveQuestion:fields=>put('question_logs',questionRecord(fields,owner)),
+    async changeQuestion(original,fields){
+      const next=fields?validateQuestion({...original,...fields,updated_at:new Date().toISOString(),synced:false}):null;
+      let conflict=false;
+      await run('question_logs','readwrite',tx=>{
+        const store=tx.objectStore('question_logs'),req=store.get(original.id);
+        req.onsuccess=()=>{
+          if(req.result?.updated_at!==original.updated_at){conflict=true;tx.abort();return}
+          if(next)store.put(next);else store.delete(original.id);
+        };
+      }).catch(error=>{if(conflict)throw Error('A bateria mudou em outro aparelho ou aba. Abra o registro novamente.');throw error});
+    },
     getExams: () => read('exams'),
     saveExam: value => put('exams',value),
     deleteExam: id => run('exams','readwrite',tx=>tx.objectStore('exams').delete(id)),
     getSessions: () => read('sessions'),
     insertExamples(subjects,sessions) {
-      return run(['subjects','sessions'],'readwrite',tx=>{
+      return run(['subjects','sessions','question_logs'],'readwrite',tx=>{
         const store=tx.objectStore('sessions');
         const request=store.getAll();
         request.onsuccess=()=>{
           if(request.result.some(s=>s.isExample))return;
           for(const s of subjects)tx.objectStore('subjects').add(s);
           for(const s of sessions)store.add(s);
+          for(const subject of subjects)tx.objectStore('question_logs').add(questionRecord({subject_id:subject.id,subject_name:subject.name,logged_at:new Date().toISOString(),total_questions:10,correct_answers:8,is_sample:true},owner));
         };
       });
     },
     removeExamples() {
-      return run(['subjects','sessions','active'],'readwrite',tx=>{
+      return run(['subjects','sessions','active','question_logs'],'readwrite',tx=>{
+        const qs=tx.objectStore('question_logs'),rows=qs.getAll();rows.onsuccess=()=>{for(const q of rows.result)if(q.is_sample)qs.delete(q.id)};
         const records=tx.objectStore('sessions'), subjects=tx.objectStore('subjects');
         const sessions=records.getAll(), active=tx.objectStore('active').get('current'), courses=subjects.getAll();
         courses.onsuccess=()=>{
-          const keep=new Set([active.result?.subjectId]);
+          const keep=new Set([active.result?.subjectId,...rows.result.filter(q=>!q.is_sample).map(q=>q.subject_id)]);
           for(const s of sessions.result) {
             if(s.isExample)records.delete(s.id);
             else keep.add(s.subjectId);
@@ -202,13 +220,14 @@ function repository(db) {
       active.put(current, 'current');
       return current;
     }),
-    finishSession: (id, end, focus, note, desired) => changeActive(['active', 'sessions'], (current, active, tx) => {
+    finishSession: (id, end, focus, note, desired, questions) => changeActive(questions?['active','sessions','question_logs']:['active', 'sessions'], (current, active, tx) => {
       requireCurrent(current, id);
       pauseAtDeadline(current,end);
       const trimmed=desired===undefined?{session:current,end}:trimActive(current,end,desired);
       const session = complete(trimmed.session, trimmed.end, focus, note);
       active.delete('current');
       tx.objectStore('sessions').add(session);
+      if(questions)tx.objectStore('question_logs').add(questionRecord({...questions,session_id:id,logged_at:new Date(session.end).toISOString(),is_sample:!!session.isExample},owner));
       return session;
     })
   };

@@ -13,7 +13,7 @@ import {
   checked,
   validName,
   errorMessage,
-  localSignOut, readOwnProfile,saveOwnProfile,forgetOwnProfile,
+  withDeadline,localSignOut, readOwnProfile,saveOwnProfile,forgetOwnProfile,
   cachedUser,
 } from './account-state.js';
 import { openStorage } from './storage.js';
@@ -293,23 +293,30 @@ addEventListener('storage', () => {
   if (!leaving && user && (mode() !== user || cachedUser() !== user))
     location.replace('./account.html');
 });
-async function leave() {
+let logoutAttempt;
+function leave(){
+  if(!logoutAttempt)logoutAttempt=confirmLogout().finally(()=>{logoutAttempt=null});
+  return logoutAttempt;
+}
+async function confirmLogout() {
   async function hasLocalOnly(){
     const db=await openStorage(databaseName(user));
     try{
       const [pending,rejected,active,snapshot]=await Promise.all([db.replication.pending(),db.replication.rejectedCount(),db.getActive(),db.snapshot()]);
-      return Boolean(active||pending.length||rejected||['subjects','sessions','exams'].some(name=>snapshot[name].some(row=>row.isExample)));
+      return Boolean(active||snapshot.question_logs.some(q=>q.is_sample)||pending.length||rejected||['subjects','sessions','exams'].some(name=>snapshot[name].some(row=>row.isExample)));
     }finally{db.close()}
   }
-  if(navigator.onLine && globalThis.flushAccount && await hasLocalOnly()){
-    try{await globalThis.flushAccount()}catch{/* A fila é conferida abaixo. */}
+  // Em caso de dúvida, ofereça manter os dados ou exportar antes de sair.
+  const localOnly=()=>withDeadline(hasLocalOnly(),1800).catch(()=>true);
+  if(navigator.onLine && globalThis.flushAccount && await localOnly()){
+    try{await withDeadline(globalThis.flushAccount(),1500)}catch{/* A fila é conferida abaixo. */}
   }
   let choice;
-  const cleanExit=!await hasLocalOnly();
+  const cleanExit=!await localOnly();
   if(cleanExit){
     choice=await ask('Sair da conta neste aparelho?','Seus dados já estão salvos na nuvem.',[['cancel','Cancelar'],['clear','Sair']]);
     if(choice!=='clear')return;
-    if(await hasLocalOnly())return leave();
+    if(await localOnly())return confirmLogout();
   }else{
     do{
       choice=await ask('Encerrar sessão','Há dados somente neste aparelho. Você pode exportar uma cópia antes de sair.',[['cancel','Cancelar'],['backup','Exportar backup'],['keep','Sair e manter dados'],['clear','Sair e apagar dados locais']]);
@@ -317,16 +324,20 @@ async function leave() {
     }while(choice==='backup');
     if(!['clear','keep'].includes(choice))return;
   }
-  if(navigator.onLine)try{await writePresence(api,user,null)}catch{/* A presença expira no servidor. */}
-  const id = user;
-  leaving = true;
-  await localSignOut(api);
-  // Outra aba pode ter gravado enquanto a confirmação ou o logout estava aberto.
-  if (choice === 'clear' && (!cleanExit || !await hasLocalOnly())) {
-    await wipe(id);
-    localStorage.removeItem(ownerKey);
+  const id=user;
+  leaving=true;
+  try{
+    if(navigator.onLine)await withDeadline(writePresence(api,id,null),650).catch(()=>{});
+    await localSignOut(api);
+    if(choice==='clear' && (!cleanExit || !await localOnly())){
+      try{
+        await withDeadline(wipe(id),1500);
+        localStorage.removeItem(ownerKey);
+      }catch{sessionStorage.setItem('logout-cleanup','1')}
+    }
+  }finally{
+    user=null;profile=null;location.replace('./account.html');
   }
-  location.replace('./account.html');
 }
 listen($('logout'), 'click', leave);
 listen($('erase'), 'click', async () => {
@@ -389,7 +400,13 @@ try {
       await leave();
       if(!leaving)await load();
     } else await load();
-  } else screen('gate');
+  } else {
+    screen('gate');
+    if(sessionStorage.getItem('logout-cleanup')){
+      sessionStorage.removeItem('logout-cleanup');
+      tell('Você saiu da conta. A limpeza dos dados deste aparelho não foi confirmada. Feche outras abas do Estudômetro.');
+    }
+  }
 } catch (e) {
   tell(errorMessage(e));
 }
